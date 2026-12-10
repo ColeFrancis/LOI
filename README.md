@@ -48,7 +48,7 @@ Depending on the model and available analysis tools, applications include:
 - **Dynamical networks:** Systems whose behavior depends on interactions, feedbacks, delays, and internal state.
 - **Neural and neuromorphic models:** Spiking Neural Networks, neuron and synapse models, population models.
 - **Stochastic systems:** Markov chains, random walks
-- **Reversible logic and computation**
+- **Quantum Circuit simulation**
 - **Signal processing models**
 
 The underlying framework is intended to support comparisons across different kinds of systems. More specialized physical models, including analog and quantum systems, are planned areas for further development
