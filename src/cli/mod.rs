@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! # cli
+//! # mod
 //!
 //! handles the project command line interface
 //!
@@ -20,18 +20,25 @@
 //!
 //! Author: Cole Francis
 
+pub mod io_file;
+mod error_handling;
+
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
+
+use self::{
+    io_file::IoFile,
+    error_handling::io_file_error::{
+        InputFileReadError,
+        OutputFileWriteError,
+    },
+};
 
 use crate::{
     compiler::{Compiler, error_handling::compile_error::CompileError},
     simulator::{
         Simulator,
-        error_handling::{
-            io_file_error::{InputFileReadError, OutputFileWriteError},
-            runtime_diagnostics::RuntimeError,
-        },
-        io_file::IoFile,
+        error_handling::runtime_diagnostics::RuntimeError,
     },
 };
 

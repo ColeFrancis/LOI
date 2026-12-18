@@ -20,7 +20,8 @@
 
 use loi::compiler::Compiler;
 
-use loi::simulator::{IoVal, Simulator, io_file::IoFile};
+use loi::simulator::{IoVal, Simulator};
+use loi::cli::io_file::IoFile;
 
 #[test]
 fn flip_flop() {

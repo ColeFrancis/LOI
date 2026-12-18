@@ -25,7 +25,7 @@ use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
-use super::IoVal;
+use crate::simulator::IoVal;
 use super::error_handling::io_file_error::{InputFileReadError, IoError, OutputFileWriteError};
 
 #[derive(Debug, PartialEq)]

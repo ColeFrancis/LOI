@@ -13,7 +13,6 @@
 // limitations under the License.
 
 mod core;
-pub mod io_file;
 pub mod rel_vm;
 
 pub mod error_handling;
