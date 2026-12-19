@@ -70,6 +70,8 @@ impl<'a> Synthesis<'a> {
         let mut union_find = UnionFind::new(0);
 
         let mut ent_map: HashMap<SymbolId, usize> = HashMap::new();
+
+        // Add inputs and outputs to their respective maps
         for item in &self.nets[top_net_idx].items {
             match item {
                 NetItem::Input(input) => {
@@ -126,6 +128,7 @@ impl<'a> Synthesis<'a> {
             }
         }
 
+        // Create mapping for custom types
         for symbol in self.symbols.iter() {
             if let SymbolKind::EntMember { parent, mapping } = &symbol.kind {
                 let symbol_name = symbol.name.clone();
@@ -190,9 +193,6 @@ impl<'a> Synthesis<'a> {
         union_find: &mut UnionFind,
         mut reassigns: HashMap<SymbolId, Expr>,
     ) {
-        // make net_map an immutable reference that honly maps for nets and rels
-        // make new mutable ent_map that is passed in (not a reference) and a new one is created for each net instantiation
-        //  to allow for the interal nets of a net be different ents in the netlist for each seperate instantiation of that net
         let items = std::mem::take(&mut self.nets[target_net_idx].items);
 
         for item in &items {

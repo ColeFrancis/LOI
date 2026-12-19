@@ -299,17 +299,37 @@ pub struct EntInit {
 }
 
 #[derive(PartialEq, Debug)]
+pub enum EntRef {
+    Whole(Ident),
+    Slice(EntSlice),
+    Element(EntArrayElement),
+}
+
+#[derive(PartialEq, Debug)]
+pub struct EntArraySlice {
+    name: Box<EntRef>,
+    start: Expr,
+    end: Expr,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct EntArrayElement {
+    name: Box<EntRef>,
+    element: Expr,
+}
+
+#[derive(PartialEq, Debug)]
 pub struct EntAlias {
-    pub left: Ident,
-    pub right: Ident,
+    pub left: EntRef,
+    pub right: EntRef,
     pub span: Span,
 }
 
 #[derive(PartialEq, Debug)]
 pub struct RelInst {
-    pub asignee: Ident,
+    pub asignee: EntRef,
     pub rel: Ident,
-    pub args: Vec<Ident>,
+    pub args: Vec<EntRef>,
     pub delay: Expr,
     pub span: Span,
 }
@@ -323,15 +343,15 @@ pub struct NetInst {
 }
 
 #[derive(PartialEq, Debug)]
-pub struct Connection {
-    pub port: Ident,
-    pub ent: Ident,
+pub struct Reassign {
+    pub name: Ident,
+    pub expr: Expr,
     pub span: Span,
 }
 
 #[derive(PartialEq, Debug)]
-pub struct Reassign {
-    pub name: Ident,
-    pub expr: Expr,
+pub struct Connection {
+    pub port: Ident,
+    pub ent: EntRef,
     pub span: Span,
 }

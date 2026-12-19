@@ -150,11 +150,73 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_ent_alias(&mut self) -> Option<EntAlias> {
-        let left = self.expect_ident(&SyncRule::NetItem { depth: 0 })?;
+        let mut left = EntRef::Whole(self.expect_ident(&SyncRule::NetItem { depth: 0 })?);
+        while self.peek().kind == TokenKind::LSquare {
+            self.next();
+
+            let start = match self.parse_expr(0) {
+                Some(expr) => expr,
+                None => Expr::Error,
+            };
+
+            if self.peek().kind == TokenKind::Clone {
+                self.next();
+
+                let end = match self.parse_expr(0) {
+                    Some(expr) => expr,
+                    None => Expr::Error,
+                };
+
+                left = EntRef::Slice(EntArraySlice {
+                    name: Box::new(left),
+                    start,
+                    end,
+                });
+            } else {
+                left = EntRef::Element(EntArrayElement {
+                    name: Box::new(left),
+                    element: start,
+                });
+            }
+
+            self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth: 0 })?;
+        }
+
+        self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 0 })?;
 
         let span = self.peek().span.clone();
 
-        let right = self.expect_ident(&SyncRule::NetItem { depth: 0 })?;
+        let mut right = EntRef::Whole(self.expect_ident(&SyncRule::NetItem { depth: 0 })?);
+        while self.peek().kind == TokenKind::LSquare {
+            self.next();
+
+            let start = match self.parse_expr(0) {
+                Some(expr) => expr,
+                None => Expr::Error,
+            };
+
+            if self.peek().kind == TokenKind::Clone {
+                self.next();
+
+                let end = match self.parse_expr(0) {
+                    Some(expr) => expr,
+                    None => Expr::Error,
+                };
+
+                right = EntRef::Slice(EntArraySlice {
+                    name: Box::new(right),
+                    start,
+                    end,
+                });
+            } else {
+                right = EntRef::Element(EntArrayElement {
+                    name: Box::new(right),
+                    element: start,
+                });
+            }
+
+            self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth: 0 })?;
+        }
 
         self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
 
