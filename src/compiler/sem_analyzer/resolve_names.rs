@@ -465,6 +465,8 @@ impl<'a> SemAnalyzer<'a> {
                 Some(Type::Custom(Ident::Symbol(symbol_id)))
             }
 
+            Type::Array(array) => Some(Type::Array(array)),
+
             Type::Error => Some(Type::Error),
             Type::Unknown => Some(Type::Unknown), // Should not reach
         }

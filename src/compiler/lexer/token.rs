@@ -78,10 +78,12 @@ pub enum TokenKind {
     Comma,     // ,
     Period,    // .
 
-    LParen, // (
-    RParen, // )
-    LBrace, // {
-    RBrace, // }
+    LParen,  // (
+    RParen,  // )
+    LBrace,  // {
+    RBrace,  // }
+    LSquare, // [
+    RSquare, // ]
 
     Gt, // >
     Lt, // <
@@ -157,10 +159,12 @@ impl std::fmt::Display for TokenKind {
             TokenKind::Comma => write!(f, "\",\""),
             TokenKind::Period => write!(f, "\".\""),
 
-            TokenKind::LParen => write!(f, "\"(\""),
-            TokenKind::RParen => write!(f, "\")\""),
-            TokenKind::LBrace => write!(f, "\"{{\""),
-            TokenKind::RBrace => write!(f, "\"}}\""),
+            TokenKind::LParen  => write!(f, "\"(\""),
+            TokenKind::RParen  => write!(f, "\")\""),
+            TokenKind::LBrace  => write!(f, "\"{{\""),
+            TokenKind::RBrace  => write!(f, "\"}}\""),
+            TokenKind::LSquare => write!(f, "\"[\""),
+            TokenKind::RSquare => write!(f, "\"]\""),
 
             TokenKind::Eq => write!(f, "\"==\""),
             TokenKind::Ne => write!(f, "\"!=\""),

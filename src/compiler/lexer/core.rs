@@ -130,6 +130,8 @@ impl<'a> Lexer<'a> {
                 b')' => return Some(Token::new(TokenKind::RParen, line, col)),
                 b'{' => return Some(Token::new(TokenKind::LBrace, line, col)),
                 b'}' => return Some(Token::new(TokenKind::RBrace, line, col)),
+                b'[' => return Some(Token::new(TokenKind::LSquare, line, col)),
+                b']' => return Some(Token::new(TokenKind::RSquare, line, col)),
 
                 // Operators
                 b'>' => {
@@ -508,7 +510,7 @@ mod test {
             apple true 10 1.0
             uniform normal
             : ; , .
-            ( ) { }
+            ( ) { } [ ]
             > < >= <=
             == !=
             + - * / ^ %
@@ -553,6 +555,8 @@ mod test {
                 RParen,
                 LBrace,
                 RBrace,
+                LSquare,
+                RSquare,
                 Gt,
                 Lt,
                 Ge,

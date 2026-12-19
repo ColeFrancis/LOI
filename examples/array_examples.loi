@@ -1,0 +1,410 @@
+// 8 bit alu with NAND gates
+// This design makes it clear how benificial the planned generate blocks and ent arrays in v2 will be
+
+rel_t NAND(a: Bool, b: Bool) -> Bool = ~(a&b);
+
+net Xor {
+    input A: Bool;
+    input B: Bool;
+
+    output Q: Bool;
+    output I: Bool;
+
+    NAND(A,B) := I;
+
+    NAND(A, I) := inter_2;
+    NAND(B, I) := inter_3;
+
+    NAND(inter_2, inter_3) := Q;
+}
+
+net Or_8input {
+    input A: Bool[0:7];
+
+    output Q: Bool;
+
+    NAND(A[0], A[0]) := A_0_n;
+    NAND(A[1], A[1]) := A_1_n;
+    NAND(A[2], A[2]) := A_2_n;
+    NAND(A[3], A[3]) := A_3_n;
+    NAND(A[4], A[4]) := A_4_n;
+    NAND(A[5], A[5]) := A_5_n;
+    NAND(A[6], A[6]) := A_6_n;
+    NAND(A[7], A[7]) := A_7_n;
+
+    NAND(A_0_n, A_1_n) := A_0or1;
+    NAND(A_2_n, A_3_n) := A_2or3;
+    NAND(A_4_n, A_5_n) := A_4or5;
+    NAND(A_6_n, A_7_n) := A_6or7;
+
+    NAND(A_0or1, A_0or1) := A_0or1_n;
+    NAND(A_2or3, A_2or3) := A_2or3_n;
+    NAND(A_4or5, A_4or5) := A_4or5_n;
+    NAND(A_6or7, A_6or7) := A_6or7_n;
+
+    NAND(A_0or1_n, A_2or3_n) := A_0123;
+    NAND(A_4or5_n, A_6or7_n) := A_4567;
+
+    NAND(A_0123, A_0123) := A_0123_n;
+    NAND(A_4567, A_4567) := A_4567_n;
+
+    NAND(A_0123_n, A_4567_n) := Q;
+}
+
+net Mux2_1bit {
+    input I0: Bool;
+    input I1: Bool;
+
+    input S0: Bool;
+
+    output Q: Bool;
+
+    NAND(S0, S0) := S0_n;
+
+    NAND(I0, S0_n) := inter_0;
+    NAND(I1, S0) := inter_1;
+
+    NAND(inter_0, inter_1) := Q;
+}
+
+net Mux4_1bit {
+    input I0: Bool;
+    input I1: Bool;
+    input I2: Bool;
+    input I3: Bool;
+
+    input S0: Bool;
+    input S1: Bool;
+
+    output Q: Bool;
+
+    Mux2_1bit {
+        I0 := I0,
+        I1 := I1,
+        S0 := S0,
+        Q := Q_01,
+    };
+    Mux2_1bit {
+        I0 := I2,
+        I1 := I3,
+        S0 := S0,
+        Q := Q_23,
+    };
+
+    Mux2_1bit {
+        I0 := Q_01,
+        I1 := Q_23,
+        S0 := S1,
+        Q := Q,
+    };
+}
+
+net Mux2_8bit {
+    input I0: Bool[0:7];
+    
+    input I1: Bool[0:7];
+
+    input S0: Bool;
+
+    output Q: Bool[0:7];
+    
+    for i in [0:7] {
+        Mux2_1bit {
+            I0 := I0[i],
+            I1 := I1[i],
+            S0 := S0,
+            Q := Q[i],
+        };
+    };
+}
+
+net AddSub_1bit {
+    input A: Bool;
+    input B: Bool;
+
+    input sub: Bool;
+    input cin: Bool;
+
+    output S: Bool;
+    output cout: Bool;
+
+    Xor {
+        A := B,
+        B := sub,
+        Q := B_p,
+    };
+
+    Xor {
+        A := A,
+        B := B_p,
+        I := cout_0,
+        Q := S_0,
+    };
+    Xor {
+        A := cin,
+        B := S_0,
+        I := cout_1,
+        Q := S,
+    };
+
+    NAND(cout_0, cout_1) := cout;
+}
+
+net AddSub_8bit {
+    input A: Bool[0:7];
+    
+    input B: Bool[0:7];
+
+    input cin: Bool;
+
+    input sub: Bool;
+
+    output S: Bool[0:7];
+
+    output cout: Bool;
+
+    ent carry: Bool[0:8],
+
+    Xor {
+        A := cin,
+        B := sub,
+        Q := carry[0],
+    };
+
+    for i in [0:7] {
+        AddSub_1bit {
+            A := A[i],
+            B := B[i],
+            sub := sub,
+            cin := carry[i],
+            S := S[i],
+            cout := carry[i+1],
+        };
+    };
+
+    cout := carry[8];
+}
+
+// (S0, S1):
+//      0,0: And
+//      0,1: Or
+//      1,0: Not A
+//      1,1: Xor
+net Logic_1bit {
+    input A: Bool;
+    input B: Bool;
+
+    input S0: Bool;
+    input S1: Bool;
+
+    output Q: Bool;
+
+    Xor {
+        A := A,
+        B := B,
+        I := AandB_n,
+        Q := AxorB,
+    };
+    NAND(AandB_n, AandB_n) := AandB;
+
+    NAND(A, A) := A_n;
+    NAND(B, B) := B_n;
+
+    NAND(A_n, B_n) := AorB;
+
+    Mux4_1bit {
+        I0 := AandB,
+        I1 := AorB,
+        I2 := A_n,
+        I3 := AxorB,
+
+        S0 := S0,
+        S1 := S1,
+
+        Q := Q,
+    };
+}
+
+net Logic_8bit {
+    input A: Bool[0:7];
+    
+    input B: Bool[0:7];
+
+    input S0: Bool;
+    input S1: Bool;
+
+    output Q: Bool[0:7];
+
+    for i in [0:7] {
+        Logic_1bit {
+            A := A[i],
+            B := B[i],
+            S0 := S0,
+            S1 := S1,
+            Q := Q[i],
+        };
+    };
+}
+
+net Dlatch {
+    input D: Bool;
+    input en: Bool;
+    input rst_n: Bool;
+
+    output Q: Bool;
+    output Q_n: Bool;
+
+    init Q: Bool = false;
+    init Q_n: Bool = true;
+
+    NAND(D, D) := D_n;
+
+    NAND(D, en) := s;
+    NAND(D_n, en) := r;
+
+    NAND(rst_n, r) := r_p_n;
+    NAND(r_p_n, r_p_n) := r_p;
+
+    NAND(s, Q_n) := Q;
+    NAND(r_p, Q) := Q_n;
+}
+
+net Dflip_flop {
+    input D: Bool;
+    input clk: Bool;
+    input rst_n: Bool;
+
+    output Q: Bool;
+    output Q_n: Bool;
+
+    NAND(clk, clk) := clk_1;
+    NAND(clk_1, clk_1) := clk_2;
+
+    Dlatch {
+        D := D,
+        en := clk_1,
+        rst_n := rst_n,
+        Q := Q_p,
+    };
+
+    Dlatch {
+        D := Q_p,
+        en := clk_2,
+        rst_n := rst_n,
+        Q := Q,
+        Q_n := Q_n,
+    };
+}
+
+// (S2, S1, S0) :
+//      0,0,0: Add
+//      0,0,1: Sub (A-B)
+//      0,1,0: Add with carry
+//      0,1,1: Sub with borrow
+//      1,0,0: And
+//      1,0,1: Or
+//      1,1,0: Not A
+//      1,1,1: Xor
+net Alu {
+    input A: Bool[0:7];
+    
+    input B: Bool[0:7];
+
+    input S0: Bool;
+    input S1: Bool;
+    input S2: Bool;
+
+    input clk: Bool;
+    input rst_n: Bool;
+
+    output Q: Bool[0:7];
+
+    output F_Z: Bool;
+    output F_N: Bool;
+    output F_C: Bool;
+
+    ent Q_logic: Bool[0:7];
+    ent Q_arith: Bool[0:7];
+
+    Logic_8bit {
+        A := A,
+        B := B,
+
+        S0 := S0,
+        S1 := S1,
+
+        Q := Q_logic,
+    };
+
+    // Generate the carry/borrow signal using S1 and the carry flag
+    NAND(F_C, S1) := cin_n;
+    NAND(cin_n, cin_n) := cin;
+
+    AddSub_8bit {
+        A := A,
+        B := B,
+        cin := cin,
+
+        sub := S0,
+
+        S := Q_arith,
+
+        cout := C,
+    };
+
+    Or_8input {
+        A := Q,
+
+        Q := any_1,
+    };
+    NAND(any_1, any_1) := Z;
+
+    Mux2_8bit {
+        I0 := Q_arith,
+        
+        I1 := Q_logic,
+
+        S0 := S2,
+
+        Q := Q,
+    };
+
+    Dflip_flop {
+        D := Z,
+        clk := clk,
+        rst_n := rst_n,
+        Q := F_Z,
+    };
+    Dflip_flop {
+        D := C,
+        clk := clk,
+        rst_n := rst_n,
+        Q := F_C,
+    };
+    Dflip_flop {
+        D := Q_7,
+        clk := clk,
+        rst_n := rst_n,
+        Q := F_N,
+    };
+}
+
+
+rel_t Rule30_Cell(left: Int, center: Int, right: Int) -> Int = {
+    cases (left, center, right) {
+        (1,0,0) | (0,1,1) | (0,1,0) | (0,0,1) : 1,
+        _ : 0
+    }
+};
+
+// Creating rule 30 on a 17 wide grid, taking center value as an output to generate a pseudorandom sequence
+net Rule30PseudorandomGenerator {
+    output s: Int[1:17];
+
+    init s: Int [1:17] = 0;
+    init s[1]: Int = 1;
+
+    for i in [1:17] {
+        Rule30_Cell(s[i-1], s[i], s[i+1]) := s[i];
+    };
+}

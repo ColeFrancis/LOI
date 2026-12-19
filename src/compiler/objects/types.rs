@@ -22,7 +22,7 @@
 //!
 //! Author: Cole Francis
 
-use super::ast::Ident;
+use super::ast::{Ident, Expr};
 
 #[derive(PartialEq, Debug, Clone)]
 pub enum Type {
@@ -35,7 +35,15 @@ pub enum Type {
     Tuple(Vec<Type>),
     Mod(i64),
     Custom(Ident),
+    Array(ArrayType), // Only inside nets
     Error,
+}
+
+#[derive(PartialEq, Debug, Clone)]
+pub struct ArrayType {
+    pub element_type: Box<Type>,
+    pub start: Box<Expr>,
+    pub end: Box<Expr>,
 }
 
 impl std::fmt::Display for Type {
@@ -71,7 +79,15 @@ impl std::fmt::Display for Type {
 
                 write!(f, ")")
             }
+            Type::Array(array_type) => write!(f, "{array_type}"),
             Type::Error => write!(f, "Error"),
         }
+    }
+}
+
+impl std::fmt::Display for ArrayType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // TODO: implement display write!(f, "{}[{}:{}]", self.element_type, self.start, self.end)
+        write!(f, "Array of Type {}", self.element_type)
     }
 }
