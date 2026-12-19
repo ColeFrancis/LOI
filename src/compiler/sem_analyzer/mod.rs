@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-mod check_constraints;
 mod check_expr;
 mod check_types;
 mod core;

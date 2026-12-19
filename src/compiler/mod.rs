@@ -17,6 +17,7 @@ mod core;
 mod lexer;
 mod parser;
 mod sem_analyzer;
+mod elaborator;
 mod synthesis;
 
 pub mod error_handling;

@@ -22,7 +22,7 @@
 //!
 //! Author: Cole Francis
 
-use super::SemAnalyzer;
+use super::Elaborator;
 
 use crate::compiler::{
     error_handling::diagnostics::Diagnostic,
@@ -33,7 +33,7 @@ use crate::compiler::{
     },
 };
 
-impl<'a> SemAnalyzer<'a> {
+impl<'a> Elaborator<'a> {
     pub(super) fn check_constraints(&mut self) {
         let items = std::mem::take(&mut self.ast.items);
         self.ast.items = Vec::with_capacity(items.len());
@@ -184,7 +184,6 @@ mod tests {
     use crate::compiler::error_handling::diagnostics::Diagnostics;
     use crate::compiler::objects::symbol::{NetPort, Symbol};
     use crate::compiler::objects::types::Type;
-    use crate::compiler::sem_analyzer::scope::Scope;
 
     #[test]
     fn test_net_1() {
@@ -195,7 +194,7 @@ mod tests {
         //     b := REL(a);
         // }
         let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
+        let mut elaborator = Elaborator {
             ast: Program { seed: None, items: Vec::new() },
             symbols: vec![
                 Symbol {
@@ -241,19 +240,11 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 },
             ],
-            scopes: vec![Scope {
-                symbols: HashMap::from([
-                    ("REL".to_string(), 0),
-                    ("NET".to_string(), 1),
-                    ("a".to_string(), 2),
-                    ("b".to_string(), 3),
-                ]),
-            }],
 
             diagnostics: &mut diagnostics,
         };
 
-        let _result = sem_analyzer.check_constraints_net(Net {
+        let _result = elaborator.check_constraints_net(Net {
             name: Ident::Symbol(1),
             items: vec![
                 NetItem::Input(InputEnt {
@@ -291,7 +282,7 @@ mod tests {
         //     b := REL(a);
         // }
         let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
+        let mut elaborator = Elaborator {
             ast: Program { seed: None, items: Vec::new() },
             symbols: vec![
                 Symbol {
@@ -337,19 +328,11 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 },
             ],
-            scopes: vec![Scope {
-                symbols: HashMap::from([
-                    ("REL".to_string(), 0),
-                    ("NET".to_string(), 1),
-                    ("a".to_string(), 2),
-                    ("b".to_string(), 3),
-                ]),
-            }],
 
             diagnostics: &mut diagnostics,
         };
 
-        let result = sem_analyzer.check_constraints_net(Net {
+        let result = elaborator.check_constraints_net(Net {
             name: Ident::Symbol(1),
             items: vec![
                 NetItem::Input(InputEnt {
@@ -392,7 +375,7 @@ mod tests {
         //     }
         // }
         let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
+        let mut elaborator = Elaborator {
             ast: Program { seed: None, items: Vec::new() },
             symbols: vec![
                 Symbol {
@@ -457,21 +440,11 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 },
             ],
-            scopes: vec![Scope {
-                symbols: HashMap::from([
-                    ("REL".to_string(), 0),
-                    ("NET2".to_string(), 1),
-                    ("B".to_string(), 2),
-                    ("NET".to_string(), 3),
-                    ("a".to_string(), 4),
-                    ("b".to_string(), 5),
-                ]),
-            }],
 
             diagnostics: &mut diagnostics,
         };
 
-        let result = sem_analyzer.check_constraints_net(Net {
+        let result = elaborator.check_constraints_net(Net {
             name: Ident::Symbol(3),
             items: vec![
                 NetItem::Input(InputEnt {
@@ -521,7 +494,7 @@ mod tests {
         //     b := a; // multiple drivers
         // }
         let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
+        let mut elaborator = Elaborator {
             ast: Program { seed: None, items: Vec::new() },
             symbols: vec![
                 Symbol {
@@ -567,19 +540,11 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 },
             ],
-            scopes: vec![Scope {
-                symbols: HashMap::from([
-                    ("REL".to_string(), 0),
-                    ("NET".to_string(), 1),
-                    ("a".to_string(), 2),
-                    ("b".to_string(), 3),
-                ]),
-            }],
 
             diagnostics: &mut diagnostics,
         };
 
-        let result = sem_analyzer.check_constraints_net(Net {
+        let result = elaborator.check_constraints_net(Net {
             name: Ident::Symbol(1),
             items: vec![
                 NetItem::Input(InputEnt {
