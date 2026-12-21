@@ -32,6 +32,7 @@ use crate::compiler::{
     objects::{
         ast::*,
         symbol::{Symbol, SymbolKind},
+        types::Type,
     },
 };
 
@@ -103,6 +104,7 @@ impl<'a> SemAnalyzer<'a> {
         rel_t
     }
 
+    // TODO: for input, output, and init fold the array types start and end
     fn fold_net(&mut self, mut net_t: Net) -> Net {
         for item in &mut net_t.items {
             match item {
@@ -114,14 +116,88 @@ impl<'a> SemAnalyzer<'a> {
                     };
                 }
 
+                NetItem::Input(input) => {
+                    let Ident::Symbol(ent_id) = input.param.name else {
+                        unreachable!("names should be resolved");
+                    };
+
+                    let owned_type = match &mut self.symbols[ent_id].kind {
+                        SymbolKind::Ent(ent_type) => {
+                            std::mem::replace(ent_type, Type::Unknown)
+                        }
+                        _ => unreachable!("Should be ent symbol"),
+                    };
+
+                    let folded_type = self.fold_type(owned_type);
+
+                    match &mut self.symbols[ent_id].kind {
+                        SymbolKind::Ent(ent_type) => *ent_type = folded_type,
+                        _ => unreachable!("Should be ent symbol"),
+                    }
+                }
+
+                NetItem::Output(output) => {
+                    let Ident::Symbol(ent_id) = output.param.name else {
+                        unreachable!("names should be resolved");
+                    };
+
+                    let owned_type = match &mut self.symbols[ent_id].kind {
+                        SymbolKind::Ent(ent_type) => {
+                            std::mem::replace(ent_type, Type::Unknown)
+                        }
+                        _ => unreachable!("Should be ent symbol"),
+                    };
+
+                    let folded_type = self.fold_type(owned_type);
+
+                    match &mut self.symbols[ent_id].kind {
+                        SymbolKind::Ent(ent_type) => *ent_type = folded_type,
+                        _ => unreachable!("Should be ent symbol"),
+                    }
+                }
+
                 NetItem::Init(ent_init) => {
+                    let Ident::Symbol(ent_id) = ent_init.param.name else {
+                        unreachable!("names should be resolved");
+                    };
+
+                    let owned_type = match &mut self.symbols[ent_id].kind {
+                        SymbolKind::Ent(ent_type) => {
+                            std::mem::replace(ent_type, Type::Unknown)
+                        }
+                        _ => unreachable!("Should be ent symbol"),
+                    };
+
+                    let folded_type = self.fold_type(owned_type);
+
+                    match &mut self.symbols[ent_id].kind {
+                        SymbolKind::Ent(ent_type) => *ent_type = folded_type,
+                        _ => unreachable!("Should be ent symbol"),
+                    }
+
                     let owned_expr = std::mem::replace(&mut ent_init.val, Expr::Error);
 
                     // Do not fold samples as these are evaluated upon the instantiation of a net
                     ent_init.val = self.fold_expr(owned_expr, true);
                 }
 
+                NetItem::Alias(ent_alias) => {
+                    let owned_left = std::mem::replace(&mut ent_alias.left, EntRef::Error);
+                    let owned_right = std::mem::replace(&mut ent_alias.right, EntRef::Error);
+
+                    ent_alias.left = self.fold_ent_ref(owned_left, true);
+                    ent_alias.right = self.fold_ent_ref(owned_right, true);
+                }
+
                 NetItem::RelInst(rel_inst) => {
+                    let owned_asignee = std::mem::replace(&mut rel_inst.asignee, EntRef::Error);
+                    rel_inst.asignee = self.fold_ent_ref(owned_asignee, true);
+
+                    for arg in &mut rel_inst.args {
+                        let owned_arg = std::mem::replace(arg, EntRef::Error);
+                        *arg = self.fold_ent_ref(owned_arg, true);
+                    }
+
                     let owned_expr = std::mem::replace(&mut rel_inst.delay, Expr::Error);
 
                     // Do not fold samples as these are evaluated upon the instantiation of a net
@@ -134,12 +210,59 @@ impl<'a> SemAnalyzer<'a> {
 
                         reassign.expr = self.fold_expr(owned_expr, true);
                     }
+
+                    for connection in &mut net_inst.connections {
+                        let owned_ent = std::mem::replace(&mut connection.ent, EntRef::Error);
+                        connection.ent = self.fold_ent_ref(owned_ent, true);
+                    }
                 }
 
                 _ => {}
             }
         }
         net_t
+    }
+
+    fn fold_type(&mut self, ty: Type) -> Type {
+        match ty {
+            Type::Array(mut array) => {
+                array.element_type = Box::new(
+                    self.fold_type(*array.element_type)
+                );
+
+                let start = std::mem::replace(&mut *array.start, Expr::Error);
+                array.start = Box::new(self.fold_expr(start, true));
+
+                let end = std::mem::replace(&mut *array.end, Expr::Error);
+                array.end = Box::new(self.fold_expr(end, true));
+
+                Type::Array(array)
+            }
+
+            // Types without expressions or nested types don't need folding.
+            ty => ty,
+        }
+    }
+
+    fn fold_ent_ref(&mut self, ent_ref: EntRef, only_deterministic: bool) -> EntRef {
+        match ent_ref {
+            EntRef::Whole(ident) => EntRef::Whole(ident),
+
+            EntRef::Slice(mut slice) => {
+                slice.start = self.fold_expr(slice.start, only_deterministic);
+                slice.end = self.fold_expr(slice.end, only_deterministic);
+
+                EntRef::Slice(slice)
+            }
+
+            EntRef::Element(mut element) => {
+                element.element = self.fold_expr(element.element, only_deterministic);
+
+                EntRef::Element(element)
+            }
+
+            EntRef::Error => EntRef::Error,
+        }
     }
 }
 
@@ -151,7 +274,7 @@ mod tests {
     use crate::compiler::error_handling::diagnostics::Diagnostics;
     use crate::compiler::error_handling::span::Span;
     use crate::compiler::objects::symbol::{NetPort, Symbol};
-    use crate::compiler::objects::types::Type;
+    use crate::compiler::objects::types::ArrayType;
     use crate::compiler::sem_analyzer::scope::Scope;
 
     #[test]
@@ -192,18 +315,62 @@ mod tests {
     }
 
     #[test]
+    fn fold_ent_ref() {
+        // n[1+4:2*5]
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "n".to_string(),
+                    kind: SymbolKind::Ent(Type::Int),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![Scope {
+                symbols: HashMap::from([("n".to_string(), 0)]),
+            }],
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.fold_ent_ref(EntRef::Slice(EntArraySlice {
+            name: Box::new(EntRef::Whole(Ident::Symbol(0))),
+            start: Expr::Binary(BinaryExpr {
+                left: Box::new(Expr::Literal(Literal::Int(1))),
+                right: Box::new(Expr::Literal(Literal::Int(4))),
+                op: BinaryOp::Add,
+                op_span: Span{line: 0, col: 0},
+                expr_type: Type::Int,
+            }),
+            end: Expr::Binary(BinaryExpr {
+                left: Box::new(Expr::Literal(Literal::Int(2))),
+                right: Box::new(Expr::Literal(Literal::Int(5))),
+                op: BinaryOp::Mul,
+                op_span: Span{line: 0, col: 0},
+                expr_type: Type::Int,
+            }),
+        }), true);
+
+        assert_eq!(result, EntRef::Slice(EntArraySlice {
+            name: Box::new(EntRef::Whole(Ident::Symbol(0))),
+            start: Expr::Literal(Literal::Int(5)),
+            end: Expr::Literal(Literal::Int(10)),
+        }))
+    }
+
+    #[test]
     fn fold_program() {
         // let n = 1;
 
         // rel_t ADD_N : (a:Int) -> Int = a + n;
 
         // net NET {
-        //     input in: Int;
+        //     input in: Int[0:3*1];
         //     output out: Int;
 
         //     init b: Int = 2+n;
 
-        //     out := ADD_N(in) @ n+1;
+        //     out := ADD_N(in[n]) @ n+1;
         // }
         let mut diagnostics = Diagnostics::new();
         let mut sem_analyzer = SemAnalyzer {
@@ -261,7 +428,10 @@ mod tests {
                             NetItem::RelInst(RelInst {
                                 asignee: EntRef::Whole(Ident::Symbol(5)),
                                 rel: Ident::Symbol(1),
-                                args: vec![EntRef::Whole(Ident::Symbol(4))],
+                                args: vec![EntRef::Element(EntArrayElement {
+                                    name: Box::new(EntRef::Whole(Ident::Symbol(4))),
+                                    element: Expr::Ident(Ident::Symbol(0)),
+                                })],
                                 delay: Expr::Binary(BinaryExpr {
                                     left: Box::new(Expr::Ident(Ident::Symbol(0))),
                                     right: Box::new(Expr::Literal(Literal::Int(1))),
@@ -320,7 +490,17 @@ mod tests {
                 },
                 Symbol {
                     name: "in".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(Type::Array(ArrayType {
+                        element_type: Box::new(Type::Int),
+                        start: Box::new(Expr::Literal(Literal::Int(0))),
+                        end: Box::new(Expr::Binary(BinaryExpr {
+                            left: Box::new(Expr::Literal(Literal::Int(3))),
+                            right: Box::new(Expr::Literal(Literal::Int(1))),
+                            op: BinaryOp::Mul,
+                            op_span: Span{line: 0, col: 0},
+                            expr_type: Type::Int,
+                        }))
+                    })),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
@@ -389,7 +569,10 @@ mod tests {
                             NetItem::RelInst(RelInst {
                                 asignee: EntRef::Whole(Ident::Symbol(5)),
                                 rel: Ident::Symbol(1),
-                                args: vec![EntRef::Whole(Ident::Symbol(4)),],
+                                args: vec![EntRef::Element(EntArrayElement {
+                                    name: Box::new(EntRef::Whole(Ident::Symbol(4))),
+                                    element: Expr::Literal(Literal::Int(1)),
+                                })],
                                 delay: Expr::Literal(Literal::Int(2)),
                                 span: Span { line: 0, col: 0 },
                             }),
@@ -398,5 +581,69 @@ mod tests {
                 ]
             }
         );
+
+        assert_eq!(sem_analyzer.symbols, vec![
+            Symbol {
+                name: "n".to_string(),
+                kind: SymbolKind::Const(Literal::Int(1)),
+                span: Span { line: 0, col: 0 },
+            },
+            Symbol {
+                name: "ADD_N".to_string(),
+                kind: SymbolKind::Rel_t {
+                    input_types: vec![Type::Int],
+                    return_type: Type::Int,
+                    
+                },
+                span: Span { line: 0, col: 0 },
+            },
+            Symbol {
+                name: "a".to_string(),
+                kind: SymbolKind::Variable(Type::Int),
+                span: Span { line: 0, col: 0 },
+            },
+            Symbol {
+                name: "NET".to_string(),
+                kind: SymbolKind::Net {
+                    ports: HashMap::from([
+                        (
+                            "in".to_string(),
+                            NetPort {
+                                symbol: 4,
+                                input: true,
+                            },
+                        ),
+                        (
+                            "in".to_string(),
+                            NetPort {
+                                symbol: 5,
+                                input: false,
+                            },
+                        ),
+                    ]),
+                    params: HashMap::new(),
+                },
+                span: Span { line: 0, col: 0 },
+            },
+            Symbol {
+                name: "in".to_string(),
+                kind: SymbolKind::Ent(Type::Array(ArrayType {
+                    element_type: Box::new(Type::Int),
+                    start: Box::new(Expr::Literal(Literal::Int(0))),
+                    end: Box::new(Expr::Literal(Literal::Int(3))),
+                })),
+                span: Span { line: 0, col: 0 },
+            },
+            Symbol {
+                name: "out".to_string(),
+                kind: SymbolKind::Ent(Type::Int),
+                span: Span { line: 0, col: 0 },
+            },
+            Symbol {
+                name: "b".to_string(),
+                kind: SymbolKind::Ent(Type::Int),
+                span: Span { line: 0, col: 0 },
+            },
+        ],);
     }
 }

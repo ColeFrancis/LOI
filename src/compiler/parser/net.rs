@@ -149,8 +149,6 @@ impl<'a> Parser<'a> {
         Some(EntInit { param, val })
     }
 
-    // TODO: Pull the Ent reff and while loop logic into a reusable function.
-    // TODO: Test expect ent ref function
     fn parse_ent_alias(&mut self) -> Option<EntAlias> {
         let left = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
 
@@ -348,7 +346,7 @@ mod tests {
         //         n = 1+2,
         //         a := a,
         //         b := b,
-        //         sum := h1_sum[1:1],
+        //         sum := h1_sum[1:1][2], // not correct but used for testing purposes
         //         cout := h1_carry,
         //     };
 
@@ -415,6 +413,9 @@ mod tests {
             IntLiteral(1),
             Colon,
             IntLiteral(1),
+            RSquare,
+            LSquare,
+            IntLiteral(2),
             RSquare,
             Comma,
             Ident("cout".to_string()),
@@ -533,10 +534,13 @@ mod tests {
                             },
                             Connection {
                                 port: build_ident_str("sum"),
-                                ent: EntRef::Slice(EntArraySlice {
-                                    name: Box::new(EntRef::Whole(build_ident_str("h1_sum"))),
-                                    start: Expr::Literal(Literal::Int(1)),
-                                    end: Expr::Literal(Literal::Int(1)),
+                                ent: EntRef::Element(EntArrayElement {
+                                    name: Box::new(EntRef::Slice(EntArraySlice {
+                                        name: Box::new(EntRef::Whole(build_ident_str("h1_sum"))),
+                                        start: Expr::Literal(Literal::Int(1)),
+                                        end: Expr::Literal(Literal::Int(1)),
+                                    })),
+                                    element: Expr::Literal(Literal::Int(2)),
                                 }),
                                 span: Span { line: 0, col: 0 },
                             },
