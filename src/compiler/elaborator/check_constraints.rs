@@ -79,25 +79,31 @@ impl<'a> Elaborator<'a> {
                 }
 
                 NetItem::Alias(ent_alias) => {
-                    let Ident::Symbol(left_symbol_id) = ent_alias.left else {
+                    let EntRef::Whole(left) = &ent_alias.left else {
+                        todo!("Handle other ent refs");
+                    };
+                    let Ident::Symbol(left_symbol_id) = left else {
                         return None; // Not reachable
                     };
-                    let Ident::Symbol(right_symbol_id) = ent_alias.right else {
+                    let EntRef::Whole(right) = &ent_alias.right else {
+                        todo!("Handle other ent refs");
+                    };
+                    let Ident::Symbol(right_symbol_id) = right else {
                         return None; // Not reachable
                     };
 
-                    match (driven_ents.iter().find(|(id, _) | *id == left_symbol_id), driven_ents.iter().find(|(id, _) | *id == right_symbol_id)) {
+                    match (driven_ents.iter().find(|(id, _) | *id == *left_symbol_id), driven_ents.iter().find(|(id, _) | *id == *right_symbol_id)) {
                         (Some((_, span_l)), None) => {
-                            driven_ents.push((right_symbol_id, &span_l));
+                            driven_ents.push((*right_symbol_id, &span_l));
                         }
 
                         (None, Some((_, span_r))) => {
-                            driven_ents.push((left_symbol_id, &span_r));
+                            driven_ents.push((*left_symbol_id, &span_r));
                         }
 
                         (Some((_, span_l)), Some((_, span_r))) => {
                             self.diagnostics.error(Diagnostic::MultipleEntDrivers {
-                                name: self.symbols[right_symbol_id].name.to_string(),
+                                name: self.symbols[*right_symbol_id].name.to_string(),
                                 first_span: (*span_l).clone(),
                                 last_span: (*span_r).clone(),
                             });
@@ -110,22 +116,25 @@ impl<'a> Elaborator<'a> {
                 }
 
                 NetItem::RelInst(rel_inst) => {
-                    let Ident::Symbol(asignee_symbol_id) = rel_inst.asignee else {
+                    let EntRef::Whole(asignee) = &rel_inst.asignee else {
+                        todo!("Handle other ent refs");
+                    };
+                    let Ident::Symbol(asignee_symbol_id) = asignee else {
                         return None; // Not reachable
                     };
 
                     if let Some((_, old_span)) =
-                        driven_ents.iter().find(|(id, _)| *id == asignee_symbol_id)
+                        driven_ents.iter().find(|(id, _)| *id == *asignee_symbol_id)
                     {
                         self.diagnostics.error(Diagnostic::MultipleEntDrivers {
-                            name: self.symbols[asignee_symbol_id].name.to_string(),
+                            name: self.symbols[*asignee_symbol_id].name.to_string(),
                             first_span: (*old_span).clone(),
                             last_span: rel_inst.span.clone(),
                         });
 
                         has_errors = true;
                     }
-                    driven_ents.push((asignee_symbol_id, &rel_inst.span));
+                    driven_ents.push((*asignee_symbol_id, &rel_inst.span));
                 }
 
                 NetItem::NetInst(net_inst) => {
@@ -147,22 +156,25 @@ impl<'a> Elaborator<'a> {
                         };
 
                         if !net_port.input {
-                            let Ident::Symbol(ent_symbol_id) = connection.ent else {
+                            let EntRef::Whole(ent) = &connection.ent else {
+                                todo!("Handle other ent refs");
+                            };
+                            let Ident::Symbol(ent_symbol_id) = ent else {
                                 return None; // not reachable
                             };
 
                             if let Some((_, old_span)) =
-                                driven_ents.iter().find(|(id, _)| *id == ent_symbol_id)
+                                driven_ents.iter().find(|(id, _)| *id == *ent_symbol_id)
                             {
                                 self.diagnostics.error(Diagnostic::MultipleEntDrivers {
-                                    name: self.symbols[ent_symbol_id].name.to_string(),
+                                    name: self.symbols[*ent_symbol_id].name.to_string(),
                                     first_span: (*old_span).clone(),
                                     last_span: connection.span.clone(),
                                 });
 
                                 has_errors = true;
                             }
-                            driven_ents.push((ent_symbol_id, &connection.span));
+                            driven_ents.push((*ent_symbol_id, &connection.span));
                         }
                     }
                 }
@@ -261,9 +273,9 @@ mod tests {
                     },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(3),
+                    asignee: EntRef::Whole(Ident::Symbol(3)),
                     rel: Ident::Symbol(0),
-                    args: vec![Ident::Symbol(2)],
+                    args: vec![EntRef::Whole(Ident::Symbol(2))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -350,9 +362,9 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(3),
+                    asignee: EntRef::Whole(Ident::Symbol(3)),
                     rel: Ident::Symbol(0),
-                    args: vec![Ident::Symbol(2)],
+                    args: vec![EntRef::Whole(Ident::Symbol(2))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -462,9 +474,9 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(5),
+                    asignee: EntRef::Whole(Ident::Symbol(5)),
                     rel: Ident::Symbol(0),
-                    args: vec![Ident::Symbol(4)],
+                    args: vec![EntRef::Whole(Ident::Symbol(4))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -473,7 +485,7 @@ mod tests {
                     reassigns: vec![],
                     connections: vec![Connection {
                         port: Ident::Symbol(2),
-                        ent: Ident::Symbol(5),
+                        ent: EntRef::Whole(Ident::Symbol(5)),
                         span: Span { line: 0, col: 0 },
                     }],
                     span: Span{line: 0, col: 0},
@@ -562,8 +574,8 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Alias(EntAlias {
-                    left: Ident::Symbol(2),
-                    right: Ident::Symbol(3),
+                    left: EntRef::Whole(Ident::Symbol(2)),
+                    right: EntRef::Whole(Ident::Symbol(3)),
                     span: Span { line: 0, col: 0 },
                 }),
             ],

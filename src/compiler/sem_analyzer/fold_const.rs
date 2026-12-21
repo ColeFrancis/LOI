@@ -259,9 +259,9 @@ mod tests {
                                 }),
                             }),
                             NetItem::RelInst(RelInst {
-                                asignee: Ident::Symbol(5),
+                                asignee: EntRef::Whole(Ident::Symbol(5)),
                                 rel: Ident::Symbol(1),
-                                args: vec![Ident::Symbol(4)],
+                                args: vec![EntRef::Whole(Ident::Symbol(4))],
                                 delay: Expr::Binary(BinaryExpr {
                                     left: Box::new(Expr::Ident(Ident::Symbol(0))),
                                     right: Box::new(Expr::Literal(Literal::Int(1))),
@@ -387,9 +387,9 @@ mod tests {
                                 val: Expr::Literal(Literal::Int(3)),
                             }),
                             NetItem::RelInst(RelInst {
-                                asignee: Ident::Symbol(5),
+                                asignee: EntRef::Whole(Ident::Symbol(5)),
                                 rel: Ident::Symbol(1),
-                                args: vec![Ident::Symbol(4),],
+                                args: vec![EntRef::Whole(Ident::Symbol(4)),],
                                 delay: Expr::Literal(Literal::Int(2)),
                                 span: Span { line: 0, col: 0 },
                             }),

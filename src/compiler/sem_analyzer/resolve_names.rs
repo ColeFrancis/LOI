@@ -279,42 +279,23 @@ impl<'a> SemAnalyzer<'a> {
             }
 
             NetItem::Alias(mut ent_alias) => {
-                let (name_l, span_l) = self.extract_ident_str(ent_alias.left)?;
-                ent_alias.left = Ident::Symbol(self.find_or_define_symbol(
-                    &name_l,
-                    SymbolKind::Ent(Type::Unknown),
-                    span_l,
-                ));
+                ent_alias.left = self.resolve_ent_ref(ent_alias.left)?;
 
-                let (name_r, span_r) = self.extract_ident_str(ent_alias.right)?;
-                ent_alias.right = Ident::Symbol(self.find_or_define_symbol(
-                    &name_r,
-                    SymbolKind::Ent(Type::Unknown),
-                    span_r,
-                ));
+                ent_alias.right = self.resolve_ent_ref(ent_alias.right)?;
 
                 Some(NetItem::Alias(ent_alias))
             }
 
             NetItem::RelInst(mut rel_inst) => {
-                let (name, span) = self.extract_ident_str(rel_inst.asignee)?;
-                rel_inst.asignee = Ident::Symbol(self.find_or_define_symbol(
-                    &name,
-                    SymbolKind::Ent(Type::Unknown),
-                    span,
-                ));
+                rel_inst.asignee = self.resolve_ent_ref(rel_inst.asignee)?;
 
                 let (name, span) = self.extract_ident_str(rel_inst.rel)?;
                 rel_inst.rel = Ident::Symbol(self.find_symbol(&name, span)?);
 
                 for arg in &mut rel_inst.args {
-                    let (name, span) = self.extract_ident_str(arg.clone())?;
+                    let owned_arg = std::mem::replace(arg, EntRef::Error);
 
-                    *arg = Ident::Symbol(self.find_or_define_symbol(
-                        &name,
-                        SymbolKind::Ent(Type::Unknown),
-                        span,
-                    ));
+                    *arg = self.resolve_ent_ref(owned_arg)?;
                 }
 
                 rel_inst.delay = self.resolve_expr(rel_inst.delay).unwrap_or(Expr::Error);
@@ -364,12 +345,8 @@ impl<'a> SemAnalyzer<'a> {
 
                     connection.port = Ident::Symbol(port_id);
 
-                    let (name, span) = self.extract_ident_str(connection.ent.clone())?;
-                    connection.ent = Ident::Symbol(self.find_or_define_symbol(
-                        &name,
-                        SymbolKind::Ent(Type::Unknown),
-                        span,
-                    ));
+                    let ent_ref = std::mem::replace(&mut connection.ent, EntRef::Error);
+                    connection.ent = self.resolve_ent_ref(ent_ref)?;
                 }
 
                 net_inst.net = Ident::Symbol(inst_net_id);
@@ -378,6 +355,46 @@ impl<'a> SemAnalyzer<'a> {
             }
 
             NetItem::Error => None,
+        }
+    }
+
+    fn resolve_ent_ref(&mut self, ent_ref: EntRef) -> Option<EntRef> {
+        match ent_ref {
+            EntRef::Whole(ent) => {
+                let (name, span) = self.extract_ident_str(ent)?;
+
+                Some(EntRef::Whole(Ident::Symbol(self.find_or_define_symbol(
+                    &name,
+                    SymbolKind::Ent(Type::Unknown),
+                    span,
+                ))))
+            }
+
+            EntRef::Slice(slice) => {
+                let name = self.resolve_ent_ref(*slice.name)?;
+
+                let start = self.resolve_expr(slice.start).unwrap_or(Expr::Error);
+                let end = self.resolve_expr(slice.end).unwrap_or(Expr::Error);
+
+                Some(EntRef::Slice(EntArraySlice {
+                    name: Box::new(name),
+                    start,
+                    end
+                }))
+            }
+
+            EntRef::Element(element) => {
+                let name = self.resolve_ent_ref(*element.name)?;
+
+                let element_expr = self.resolve_expr(element.element).unwrap_or(Expr::Error);
+
+                Some(EntRef::Element(EntArrayElement {
+                    name: Box::new(name),
+                    element: element_expr,
+                }))
+            }
+
+            EntRef::Error => Some(EntRef::Error),
         }
     }
 
@@ -1295,23 +1312,23 @@ mod tests {
                     val: Expr::Literal(Literal::Int(3)),
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Str {
+                    asignee: EntRef::Whole(Ident::Str {
                         val: "d".to_string(),
                         span: Span { line: 0, col: 0 },
-                    },
+                    }),
                     rel: Ident::Str {
                         val: "REL".to_string(),
                         span: Span { line: 0, col: 0 },
                     },
                     args: vec![
-                        Ident::Str {
+                        EntRef::Whole(Ident::Str {
                             val: "a".to_string(),
                             span: Span { line: 0, col: 0 },
-                        },
-                        Ident::Str {
+                        }),
+                        EntRef::Whole(Ident::Str {
                             val: "c".to_string(),
                             span: Span { line: 0, col: 0 },
-                        },
+                        }),
                     ],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
@@ -1328,10 +1345,10 @@ mod tests {
                                 val: "A".to_string(),
                                 span: Span { line: 0, col: 0 },
                             },
-                            ent: Ident::Str {
+                            ent: EntRef::Whole(Ident::Str {
                                 val: "d".to_string(),
                                 span: Span { line: 0, col: 0 },
-                            },
+                            }),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
@@ -1339,10 +1356,10 @@ mod tests {
                                 val: "B".to_string(),
                                 span: Span { line: 0, col: 0 },
                             },
-                            ent: Ident::Str {
+                            ent: EntRef::Whole(Ident::Str {
                                 val: "b".to_string(),
                                 span: Span { line: 0, col: 0 },
-                            },
+                            }),
                             span: Span { line: 0, col: 0 },
                         },
                     ],
@@ -1384,9 +1401,9 @@ mod tests {
                         val: Expr::Literal(Literal::Int(3)),
                     }),
                     NetItem::RelInst(RelInst {
-                        asignee: Ident::Symbol(8),
+                        asignee: EntRef::Whole(Ident::Symbol(8)),
                         rel: Ident::Symbol(0),
-                        args: vec![Ident::Symbol(5), Ident::Symbol(7),],
+                        args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(7)),],
                         delay: Expr::Literal(Literal::Int(1)),
                         span: Span { line: 0, col: 0 },
                     }),
@@ -1396,12 +1413,12 @@ mod tests {
                         connections: vec![
                             Connection {
                                 port: Ident::Symbol(2),
-                                ent: Ident::Symbol(8),
+                                ent: EntRef::Whole(Ident::Symbol(8)),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: Ident::Symbol(3),
-                                ent: Ident::Symbol(6),
+                                ent: EntRef::Whole(Ident::Symbol(6)),
                                 span: Span { line: 0, col: 0 },
                             },
                         ],
@@ -1595,23 +1612,23 @@ mod tests {
                 }),
                 NetItem::Error,
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Str {
+                    asignee: EntRef::Whole(Ident::Str {
                         val: "d".to_string(),
                         span: Span { line: 0, col: 0 },
-                    },
+                    }),
                     rel: Ident::Str {
                         val: "REL".to_string(),
                         span: Span { line: 0, col: 0 },
                     },
                     args: vec![
-                        Ident::Str {
+                        EntRef::Whole(Ident::Str {
                             val: "a".to_string(),
                             span: Span { line: 0, col: 0 },
-                        },
-                        Ident::Str {
+                        }),
+                        EntRef::Whole(Ident::Str {
                             val: "c".to_string(),
                             span: Span { line: 0, col: 0 },
-                        },
+                        }),
                     ],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
@@ -1628,10 +1645,10 @@ mod tests {
                                 val: "A".to_string(),
                                 span: Span { line: 0, col: 0 },
                             },
-                            ent: Ident::Str {
+                            ent: EntRef::Whole(Ident::Str {
                                 val: "d".to_string(),
                                 span: Span { line: 0, col: 0 },
-                            },
+                            }),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
@@ -1639,10 +1656,10 @@ mod tests {
                                 val: "B".to_string(),
                                 span: Span { line: 0, col: 0 },
                             },
-                            ent: Ident::Str {
+                            ent: EntRef::Whole(Ident::Str {
                                 val: "b".to_string(),
                                 span: Span { line: 0, col: 0 },
-                            },
+                            }),
                             span: Span { line: 0, col: 0 },
                         },
                     ],
@@ -1756,10 +1773,10 @@ mod tests {
                                 val: "A".to_string(),
                                 span: Span { line: 0, col: 0 },
                             },
-                            ent: Ident::Str {
+                            ent: EntRef::Whole(Ident::Str {
                                 val: "a".to_string(),
                                 span: Span { line: 0, col: 0 },
-                            },
+                            }),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
@@ -1767,10 +1784,10 @@ mod tests {
                                 val: "A".to_string(),
                                 span: Span { line: 0, col: 0 },
                             },
-                            ent: Ident::Str {
+                            ent: EntRef::Whole(Ident::Str {
                                 val: "b".to_string(),
                                 span: Span { line: 0, col: 0 },
-                            },
+                            }),
                             span: Span { line: 0, col: 0 },
                         },
                     ],
@@ -1802,6 +1819,74 @@ mod tests {
         );
 
         assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn ent_ref() {
+        // ent[a:4][b+3]
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Variable(Type::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Variable(Type::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![Scope {
+                symbols: HashMap::from([("a".to_string(), 0), ("b".to_string(), 1)]),
+            }],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.resolve_ent_ref(EntRef::Element(EntArrayElement {
+            name: Box::new(EntRef::Slice(EntArraySlice {
+                name: Box::new(EntRef::Whole(Ident::Str {
+                    val: "ent".to_string(),
+                    span: Span {line: 0, col: 0},
+                })),
+                start: Expr::Ident(Ident::Str {
+                    val: "a".to_string(),
+                    span: Span {line: 0, col: 0},
+                }),
+                end: Expr::Literal(Literal::Int(4)),
+            })),
+            element: Expr::Binary(BinaryExpr {
+                left: Box::new(Expr::Ident(Ident::Str {
+                    val: "b".to_string(),
+                    span: Span {line: 0, col: 0},
+                })),
+                right: Box::new(Expr::Literal(Literal::Int(3))),
+                op: BinaryOp::Add,
+                op_span: Span {line: 0, col: 0},
+                expr_type: Type::Unknown,
+            }),
+        }));
+
+        assert_eq!(
+            result,
+            Some(EntRef::Element(EntArrayElement {
+                name: Box::new(EntRef::Slice(EntArraySlice {
+                    name: Box::new(EntRef::Whole(Ident::Symbol(2))),
+                    start: Expr::Ident(Ident::Symbol(0)),
+                    end: Expr::Literal(Literal::Int(4)),
+                })),
+                element: Expr::Binary(BinaryExpr {
+                    left: Box::new(Expr::Ident(Ident::Symbol(1))),
+                    right: Box::new(Expr::Literal(Literal::Int(3))),
+                    op: BinaryOp::Add,
+                    op_span: Span {line: 0, col: 0},
+                    expr_type: Type::Unknown,
+                }),
+            }))
+        );
     }
 
     #[test]
@@ -2022,9 +2107,9 @@ net SECOND {
                                 },
                             }),
                             NetItem::RelInst(RelInst {
-                                asignee: Ident::Symbol(9),
+                                asignee: EntRef::Whole(Ident::Symbol(9)),
                                 rel: Ident::Symbol(4),
-                                args: vec![Ident::Symbol(8),],
+                                args: vec![EntRef::Whole(Ident::Symbol(8)),],
                                 delay: Expr::Ident(Ident::Symbol(7)),
                                 span: Span { line: 17, col: 5 },
                             }),
@@ -2058,12 +2143,12 @@ net SECOND {
                                 connections: vec![
                                     Connection {
                                         port: Ident::Symbol(8),
-                                        ent: Ident::Symbol(11),
+                                        ent: EntRef::Whole(Ident::Symbol(11)),
                                         span: Span { line: 26, col: 11 },
                                     },
                                     Connection {
                                         port: Ident::Symbol(9),
-                                        ent: Ident::Symbol(12),
+                                        ent: EntRef::Whole(Ident::Symbol(12)),
                                         span: Span { line: 27, col: 11 },
                                     },
                                 ],

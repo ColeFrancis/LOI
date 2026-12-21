@@ -196,16 +196,10 @@ impl<'a> SemAnalyzer<'a> {
 
             // Rule: One of the entities must already have a known type?
             NetItem::Alias(ent_alias) => {
-                let Ident::Symbol(id_l) = ent_alias.left else {
-                    return None; // Not reachable
-                };
+                let id_l = self.get_ent_ref_symbol(&ent_alias.left)?;
+                let id_r = self.get_ent_ref_symbol(&ent_alias.right)?;
 
                 let (type_l, _) = self.get_ent_type(id_l)?;
-
-                let Ident::Symbol(id_r) = ent_alias.right else {
-                    return None; // Not reachable
-                };
-
                 let (type_r, _) = self.get_ent_type(id_r)?;
 
                 match (type_l, type_r) {
@@ -284,10 +278,9 @@ impl<'a> SemAnalyzer<'a> {
                 }
 
                 for (arg, expected_type) in rel_inst.args.iter().zip(input_types) {
-                    let Ident::Symbol(arg_id) = arg else {
-                        return None; // Not reachable
-                    };
-                    let (actual_type, span) = self.get_ent_type(*arg_id)?;
+                    let arg_id = self.get_ent_ref_symbol(arg)?;
+
+                    let (actual_type, span) = self.get_ent_type(arg_id)?;
 
                     let Some(new_type) = self.compare_ent_types(actual_type, expected_type, &span)
                     else {
@@ -295,14 +288,13 @@ impl<'a> SemAnalyzer<'a> {
                     };
 
                     // if ent is first declared here, its type will be Unknown and it needs to be set based on the rel_t
-                    if let SymbolKind::Ent(ty) = &mut self.symbols[*arg_id].kind {
+                    if let SymbolKind::Ent(ty) = &mut self.symbols[arg_id].kind {
                         *ty = new_type;
                     }
                 }
 
-                let Ident::Symbol(asignee_id) = rel_inst.asignee else {
-                    return None; // not reachable
-                };
+                let asignee_id = self.get_ent_ref_symbol(&rel_inst.asignee)?;
+                
                 let (asignee_type, span) = self.get_ent_type(asignee_id)?;
 
                 let new_type = self.compare_ent_types(asignee_type, return_type, &span)?;
@@ -360,10 +352,7 @@ impl<'a> SemAnalyzer<'a> {
                 }
 
                 for connection in &net_inst.connections {
-                    let connection_ent_id = match connection.ent {
-                        Ident::Symbol(id) => id,
-                        _ => return None, // Unreachable
-                    };
+                    let connection_ent_id = self.get_ent_ref_symbol(&connection.ent)?;
 
                     let (connection_port_name, connection_port_span) = match connection.port {
                         Ident::Symbol(id) => (&self.symbols[id].name, &self.symbols[id].span),
@@ -475,6 +464,15 @@ impl<'a> SemAnalyzer<'a> {
 
                 None
             }
+        }
+    }
+
+    fn get_ent_ref_symbol(&self, ent_ref: &EntRef) -> Option<usize> {
+        match ent_ref {
+            EntRef::Whole(Ident::Symbol(id)) => Some(*id),
+            EntRef::Slice(slice) => self.get_ent_ref_symbol(&slice.name),
+            EntRef::Element(element) => self.get_ent_ref_symbol(&element.name),
+            _ => None,
         }
     }
 
@@ -1311,9 +1309,9 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(7),
+                    asignee: EntRef::Whole(Ident::Symbol(7)),
                     rel: Ident::Symbol(3),
-                    args: vec![Ident::Symbol(5), Ident::Symbol(6)],
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -1347,9 +1345,9 @@ mod tests {
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::RelInst(RelInst {
-                        asignee: Ident::Symbol(7),
+                        asignee: EntRef::Whole(Ident::Symbol(7)),
                         rel: Ident::Symbol(3),
-                        args: vec![Ident::Symbol(5), Ident::Symbol(6),],
+                        args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6)),],
                         delay: Expr::Literal(Literal::Int(1)),
                         span: Span { line: 0, col: 0 },
                     }),
@@ -1558,9 +1556,9 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(7),
+                    asignee: EntRef::Whole(Ident::Symbol(7)),
                     rel: Ident::Symbol(3),
-                    args: vec![Ident::Symbol(5), Ident::Symbol(6)],
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -1721,9 +1719,9 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(7),
+                    asignee: EntRef::Whole(Ident::Symbol(7)),
                     rel: Ident::Symbol(3),
-                    args: vec![Ident::Symbol(5)],
+                    args: vec![EntRef::Whole(Ident::Symbol(5))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -1881,9 +1879,9 @@ mod tests {
                     },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(7),
+                    asignee: EntRef::Whole(Ident::Symbol(7)),
                     rel: Ident::Symbol(3),
-                    args: vec![Ident::Symbol(5), Ident::Symbol(6)],
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
                     delay: Expr::Literal(Literal::Int(1)),
                     span: Span { line: 0, col: 0 },
                 }),
@@ -2086,17 +2084,17 @@ mod tests {
                     connections: vec![
                         Connection {
                             port: Ident::Symbol(4),
-                            ent: Ident::Symbol(8),
+                            ent: EntRef::Whole(Ident::Symbol(8)),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
                             port: Ident::Symbol(5),
-                            ent: Ident::Symbol(9),
+                            ent: EntRef::Whole(Ident::Symbol(9)),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
                             port: Ident::Symbol(6),
-                            ent: Ident::Symbol(10),
+                            ent: EntRef::Whole(Ident::Symbol(10)),
                             span: Span { line: 0, col: 0 },
                         },
                     ],
@@ -2137,17 +2135,17 @@ mod tests {
                         connections: vec![
                             Connection {
                                 port: Ident::Symbol(4),
-                                ent: Ident::Symbol(8),
+                                ent: EntRef::Whole(Ident::Symbol(8)),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: Ident::Symbol(5),
-                                ent: Ident::Symbol(9),
+                                ent: EntRef::Whole(Ident::Symbol(9)),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: Ident::Symbol(6),
-                                ent: Ident::Symbol(10),
+                                ent: EntRef::Whole(Ident::Symbol(10)),
                                 span: Span { line: 0, col: 0 },
                             },
                         ],
@@ -2439,17 +2437,17 @@ mod tests {
                     connections: vec![
                         Connection {
                             port: Ident::Symbol(4),
-                            ent: Ident::Symbol(8),
+                            ent: EntRef::Whole(Ident::Symbol(8)),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
                             port: Ident::Symbol(5),
-                            ent: Ident::Symbol(9),
+                            ent: EntRef::Whole(Ident::Symbol(9)),
                             span: Span { line: 0, col: 0 },
                         },
                         Connection {
                             port: Ident::Symbol(6),
-                            ent: Ident::Symbol(10),
+                            ent: EntRef::Whole(Ident::Symbol(10)),
                             span: Span { line: 0, col: 0 },
                         },
                     ],
@@ -2725,9 +2723,9 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::RelInst(RelInst {
-                    asignee: Ident::Symbol(7),
+                    asignee: EntRef::Whole(Ident::Symbol(7)),
                     rel: Ident::Symbol(3),
-                    args: vec![Ident::Symbol(5), Ident::Symbol(6)],
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
                     delay: Expr::Binary(BinaryExpr {
                         left: Box::new(Expr::Literal(Literal::Int(1))),
                         right: Box::new(Expr::Literal(Literal::Float(2.0))),
@@ -2825,8 +2823,8 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Alias(EntAlias {
-                    left: Ident::Symbol(1),
-                    right: Ident::Symbol(2),
+                    left: EntRef::Whole(Ident::Symbol(1)),
+                    right: EntRef::Whole(Ident::Symbol(2)),
                     span: Span { line: 0, col: 0 },
                 }),
             ],
@@ -2907,8 +2905,8 @@ mod tests {
             name: Ident::Symbol(0),
             items: vec![
                 NetItem::Alias(EntAlias {
-                    left: Ident::Symbol(1),
-                    right: Ident::Symbol(2),
+                    left: EntRef::Whole(Ident::Symbol(1)),
+                    right: EntRef::Whole(Ident::Symbol(2)),
                     span: Span { line: 0, col: 0 },
                 }),
             ],

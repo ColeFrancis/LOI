@@ -253,9 +253,9 @@ net SECOND {
                                 },
                             }),
                             NetItem::RelInst(RelInst {
-                                asignee: Ident::Symbol(8),
+                                asignee: EntRef::Whole(Ident::Symbol(8)),
                                 rel: Ident::Symbol(4),
-                                args: vec![Ident::Symbol(7),],
+                                args: vec![EntRef::Whole(Ident::Symbol(7)),],
                                 delay: Expr::Literal(Literal::Int(1)),
                                 span: Span { line: 17, col: 5 },
                             }),
@@ -290,12 +290,12 @@ net SECOND {
                                 connections: vec![
                                     Connection {
                                         port: Ident::Symbol(7),
-                                        ent: Ident::Symbol(10),
+                                        ent: EntRef::Whole(Ident::Symbol(10)),
                                         span: Span { line: 26, col: 11 },
                                     },
                                     Connection {
                                         port: Ident::Symbol(8),
-                                        ent: Ident::Symbol(11),
+                                        ent: EntRef::Whole(Ident::Symbol(11)),
                                         span: Span { line: 27, col: 11 },
                                     },
                                 ],

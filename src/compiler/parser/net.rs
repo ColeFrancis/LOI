@@ -96,7 +96,7 @@ impl<'a> Parser<'a> {
             }
 
             TokenKind::Ident(_) => match self.peek_n(1).kind {
-                TokenKind::Connect => Some(NetItem::Alias(self.parse_ent_alias()?)),
+                TokenKind::Connect | TokenKind::LSquare => Some(NetItem::Alias(self.parse_ent_alias()?)),
                 TokenKind::LParen => Some(NetItem::RelInst(self.parse_rel_inst()?)),
                 TokenKind::LBrace => Some(NetItem::NetInst(self.parse_net_inst()?)),
                 _ => {
@@ -149,74 +149,16 @@ impl<'a> Parser<'a> {
         Some(EntInit { param, val })
     }
 
+    // TODO: Pull the Ent reff and while loop logic into a reusable function.
+    // TODO: Test expect ent ref function
     fn parse_ent_alias(&mut self) -> Option<EntAlias> {
-        let mut left = EntRef::Whole(self.expect_ident(&SyncRule::NetItem { depth: 0 })?);
-        while self.peek().kind == TokenKind::LSquare {
-            self.next();
-
-            let start = match self.parse_expr(0) {
-                Some(expr) => expr,
-                None => Expr::Error,
-            };
-
-            if self.peek().kind == TokenKind::Clone {
-                self.next();
-
-                let end = match self.parse_expr(0) {
-                    Some(expr) => expr,
-                    None => Expr::Error,
-                };
-
-                left = EntRef::Slice(EntArraySlice {
-                    name: Box::new(left),
-                    start,
-                    end,
-                });
-            } else {
-                left = EntRef::Element(EntArrayElement {
-                    name: Box::new(left),
-                    element: start,
-                });
-            }
-
-            self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth: 0 })?;
-        }
+        let left = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
 
         self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 0 })?;
 
         let span = self.peek().span.clone();
 
-        let mut right = EntRef::Whole(self.expect_ident(&SyncRule::NetItem { depth: 0 })?);
-        while self.peek().kind == TokenKind::LSquare {
-            self.next();
-
-            let start = match self.parse_expr(0) {
-                Some(expr) => expr,
-                None => Expr::Error,
-            };
-
-            if self.peek().kind == TokenKind::Clone {
-                self.next();
-
-                let end = match self.parse_expr(0) {
-                    Some(expr) => expr,
-                    None => Expr::Error,
-                };
-
-                right = EntRef::Slice(EntArraySlice {
-                    name: Box::new(right),
-                    start,
-                    end,
-                });
-            } else {
-                right = EntRef::Element(EntArrayElement {
-                    name: Box::new(right),
-                    element: start,
-                });
-            }
-
-            self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth: 0 })?;
-        }
+        let right = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
 
         self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
 
@@ -236,7 +178,7 @@ impl<'a> Parser<'a> {
         let mut args = Vec::new();
 
         while self.peek().kind != TokenKind::RParen {
-            args.push(self.expect_ident(&SyncRule::NetItem { depth: 0 })?);
+            args.push(self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?);
 
             if self.peek().kind == TokenKind::Comma {
                 self.next();
@@ -249,7 +191,7 @@ impl<'a> Parser<'a> {
 
         self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 0 })?;
 
-        let asignee = self.expect_ident(&SyncRule::NetItem { depth: 0 })?;
+        let asignee = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
 
         let delay = if self.peek().kind == TokenKind::At {
             self.next();
@@ -284,7 +226,6 @@ impl<'a> Parser<'a> {
 
         while self.peek().kind != TokenKind::RBrace {
             self.parse_connection_or_reassign(&mut connections, &mut reassigns)?;
-            // connections.push(self.parse_connection()?);
 
             if self.peek().kind == TokenKind::Comma {
                 self.next();
@@ -320,13 +261,49 @@ impl<'a> Parser<'a> {
             _ => {
                 self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 1 })?;
 
-                let ent = self.expect_ident(&SyncRule::NetItem { depth: 1 })?;
+                let ent = self.expect_ent_ref(&SyncRule::NetItem { depth: 1 })?;
 
                 connections.push(Connection { port: name, ent, span })
             }
         }
 
         Some(())
+    }
+
+    fn expect_ent_ref(&mut self, rule: &SyncRule) -> Option<EntRef> {
+        let mut ent_ref = EntRef::Whole(self.expect_ident(rule)?);
+        while self.peek().kind == TokenKind::LSquare {
+            self.next();
+
+            let start = match self.parse_expr(0) {
+                Some(expr) => expr,
+                None => Expr::Error,
+            };
+
+            if self.peek().kind == TokenKind::Colon {
+                self.next();
+
+                let end = match self.parse_expr(0) {
+                    Some(expr) => expr,
+                    None => Expr::Error,
+                };
+
+                ent_ref = EntRef::Slice(EntArraySlice {
+                    name: Box::new(ent_ref),
+                    start,
+                    end,
+                });
+            } else {
+                ent_ref = EntRef::Element(EntArrayElement {
+                    name: Box::new(ent_ref),
+                    element: start,
+                });
+            }
+
+            self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth: 0 })?;
+        }
+
+        Some(ent_ref)
     }
 }
 
@@ -371,7 +348,7 @@ mod tests {
         //         n = 1+2,
         //         a := a,
         //         b := b,
-        //         sum := h1_sum,
+        //         sum := h1_sum[1:1],
         //         cout := h1_carry,
         //     };
 
@@ -434,6 +411,11 @@ mod tests {
             Ident("sum".to_string()),
             Connect,
             Ident("h1_sum".to_string()),
+            LSquare,
+            IntLiteral(1),
+            Colon,
+            IntLiteral(1),
+            RSquare,
             Comma,
             Ident("cout".to_string()),
             Connect,
@@ -541,22 +523,26 @@ mod tests {
                         connections: vec![
                             Connection {
                                 port: build_ident_str("a"),
-                                ent: build_ident_str("a"),
+                                ent: EntRef::Whole(build_ident_str("a")),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: build_ident_str("b"),
-                                ent: build_ident_str("b"),
+                                ent: EntRef::Whole(build_ident_str("b")),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: build_ident_str("sum"),
-                                ent: build_ident_str("h1_sum"),
+                                ent: EntRef::Slice(EntArraySlice {
+                                    name: Box::new(EntRef::Whole(build_ident_str("h1_sum"))),
+                                    start: Expr::Literal(Literal::Int(1)),
+                                    end: Expr::Literal(Literal::Int(1)),
+                                }),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: build_ident_str("cout"),
-                                ent: build_ident_str("h1_carry"),
+                                ent: EntRef::Whole(build_ident_str("h1_carry")),
                                 span: Span { line: 0, col: 0 },
                             },
                         ],
@@ -568,31 +554,34 @@ mod tests {
                         connections: vec![
                             Connection {
                                 port: build_ident_str("a"),
-                                ent: build_ident_str("h1_sum"),
+                                ent: EntRef::Whole(build_ident_str("h1_sum")),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: build_ident_str("b"),
-                                ent: build_ident_str("cin"),
+                                ent: EntRef::Whole(build_ident_str("cin")),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: build_ident_str("sum"),
-                                ent: build_ident_str("sum"),
+                                ent: EntRef::Whole(build_ident_str("sum")),
                                 span: Span { line: 0, col: 0 },
                             },
                             Connection {
                                 port: build_ident_str("cout"),
-                                ent: build_ident_str("h2_carry"),
+                                ent: EntRef::Whole(build_ident_str("h2_carry")),
                                 span: Span { line: 0, col: 0 },
                             },
                         ],
                         span: Span{line: 0, col: 0},
                     }),
                     NetItem::RelInst(RelInst {
-                        asignee: build_ident_str("cout"),
+                        asignee: EntRef::Whole(build_ident_str("cout")),
                         rel: build_ident_str("OR"),
-                        args: vec![build_ident_str("h1_carry"), build_ident_str("h2_carry"),],
+                        args: vec![
+                            EntRef::Whole(build_ident_str("h1_carry")), 
+                            EntRef::Whole(build_ident_str("h2_carry")),
+                        ],
                         delay: Expr::Literal(Literal::Int(2)),
                         span: Span { line: 0, col: 0 },
                     })

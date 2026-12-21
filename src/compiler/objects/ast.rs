@@ -301,21 +301,22 @@ pub struct EntInit {
 #[derive(PartialEq, Debug)]
 pub enum EntRef {
     Whole(Ident),
-    Slice(EntSlice),
+    Slice(EntArraySlice),
     Element(EntArrayElement),
+    Error,
 }
 
 #[derive(PartialEq, Debug)]
 pub struct EntArraySlice {
-    name: Box<EntRef>,
-    start: Expr,
-    end: Expr,
+    pub name: Box<EntRef>,
+    pub start: Expr,
+    pub end: Expr,
 }
 
 #[derive(PartialEq, Debug)]
 pub struct EntArrayElement {
-    name: Box<EntRef>,
-    element: Expr,
+    pub name: Box<EntRef>,
+    pub element: Expr,
 }
 
 #[derive(PartialEq, Debug)]
