@@ -23,7 +23,7 @@
 //! Author: Cole Francis
 
 use super::symbol::SymbolId;
-use super::types::Type;
+use super::types::{Type, CompType};
 use crate::compiler::error_handling::span::Span;
 
 #[derive(PartialEq, Debug)]
@@ -205,12 +205,6 @@ pub enum Prob {
     Expr(Expr),
 }
 
-#[derive(PartialEq, Debug)]
-pub struct Param {
-    pub name: Ident,
-    pub param_type: Type,
-}
-
 ////////////////////////////////////////////////////////////////////////////////
 /// Statements
 ////////////////////////////////////////////////////////////////////////////////
@@ -257,6 +251,12 @@ pub struct RelType {
     pub body: Expr,
 }
 
+#[derive(PartialEq, Debug)]
+pub struct Param {
+    pub name: Ident,
+    pub param_type: Type,
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Networks
 ////////////////////////////////////////////////////////////////////////////////
@@ -281,21 +281,27 @@ pub enum NetItem {
 
 #[derive(PartialEq, Debug)]
 pub struct InputEnt {
-    pub param: Param,
+    pub param: EntParam,
     pub span: Span,
 }
 
 #[derive(PartialEq, Debug)]
 pub struct OutputEnt {
-    pub param: Param,
+    pub param: EntParam,
     // span not needed
 }
 
 #[derive(PartialEq, Debug)]
 pub struct EntInit {
-    pub param: Param,
+    pub param: EntParam,
     pub val: Expr,
     // span not needed
+}
+
+#[derive(PartialEq, Debug)]
+pub struct EntParam {
+    pub name: Ident,
+    pub param_type: CompType,
 }
 
 #[derive(PartialEq, Debug)]

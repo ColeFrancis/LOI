@@ -69,7 +69,7 @@ impl<'a> Parser<'a> {
                 self.next();
 
                 let item = NetItem::Input(InputEnt {
-                    param: self.parse_param(&SyncRule::NetItem { depth: 0 })?,
+                    param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
                     span,
                 });
 
@@ -82,7 +82,7 @@ impl<'a> Parser<'a> {
                 self.next();
 
                 let item = NetItem::Output(OutputEnt {
-                    param: self.parse_param(&SyncRule::NetItem { depth: 0 })?,
+                    param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
                 });
 
                 self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
@@ -135,7 +135,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_init_ent(&mut self) -> Option<EntInit> {
-        let param = self.parse_param(&SyncRule::NetItem { depth: 0 })?;
+        let param = self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?;
 
         self.expect(TokenKind::Equals, &SyncRule::NetItem { depth: 0 })?;
 
@@ -268,6 +268,46 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
+    pub(super) fn parse_ent_type(&mut self, rule: &SyncRule) -> Option<CompType> {
+        let mut ty = CompType::Prim(self.parse_type(rule)?);
+
+        while self.peek().kind == TokenKind::LSquare {
+            self.next();
+
+            let start = match self.parse_expr(0) {
+                Some(expr) => expr,
+                None => Expr::Error,
+            };
+
+            self.expect(TokenKind::Colon, rule)?;
+
+            let end = match self.parse_expr(0) {
+                Some(expr) => expr,
+                None => Expr::Error,
+            };
+
+            self.expect(TokenKind::RSquare, rule)?;
+
+            ty = CompType::Array(ArrayType {
+                element_type: Box::new(ty),
+                start: Box::new(start),
+                end: Box::new(end),
+            });
+        }
+
+        Some(ty)
+    }
+
+    fn parse_ent_param(&mut self, rule: &SyncRule) -> Option<EntParam> {
+        let name = self.expect_ident(rule)?;
+
+        self.expect(TokenKind::Colon, rule)?;
+
+        let param_type = self.parse_ent_type(rule)?;
+
+        Some(EntParam {name, param_type})
+    }
+
     fn expect_ent_ref(&mut self, rule: &SyncRule) -> Option<EntRef> {
         let mut ent_ref = EntRef::Whole(self.expect_ident(rule)?);
         while self.peek().kind == TokenKind::LSquare {
@@ -312,7 +352,7 @@ mod tests {
     use crate::compiler::error_handling::span::Span;
     use crate::compiler::lexer::token::{Token, TokenKind::*};
     use crate::compiler::objects::ast;
-    use crate::compiler::objects::types::Type;
+    use crate::compiler::objects::types::{Type, CompType, ArrayType};
 
     fn build_token_vec(tokens: Vec<TokenKind>) -> Vec<Token> {
         tokens
@@ -332,9 +372,61 @@ mod tests {
     }
 
     #[test]
+    fn array_types() {
+        // Int[-1:7][1:1+1]
+        let kinds: Vec<TokenKind> = vec![
+            Int,
+            LSquare,
+            Minus,
+            IntLiteral(1),
+            Colon,
+            IntLiteral(7),
+            RSquare,
+            LSquare,
+            IntLiteral(1),
+            Colon,
+            IntLiteral(1),
+            Plus,
+            IntLiteral(1),
+            RSquare,
+            Eof,
+        ];
+        let tokens: Vec<Token> = build_token_vec(kinds);
+
+        let mut diagnostics = Diagnostics::new();
+        let result = Parser::new(tokens, &mut diagnostics).parse_ent_type(&SyncRule::NetItem { depth: 0 });
+
+        diagnostics.debug_print();
+
+        assert_eq!(
+            result,
+            Some(CompType::Array(ArrayType {
+                element_type: Box::new(CompType::Array(ArrayType {
+                    element_type: Box::new(CompType::Prim(Type::Int)),
+                    start: Box::new(Expr::Unary(UnaryExpr {
+                        expr: Box::new(Expr::Literal(Literal::Int(1))),
+                        op: UnaryOp::Neg,
+                        op_span: Span{line: 0, col: 0},
+                        expr_type: Type::Unknown,
+                    })),
+                    end: Box::new(Expr::Literal(Literal::Int(7))),
+                })),
+                start: Box::new(Expr::Literal(Literal::Int(1))),
+                end: Box::new(Expr::Binary(BinaryExpr {
+                    left: Box::new(Expr::Literal(Literal::Int(1))),
+                    right: Box::new(Expr::Literal(Literal::Int(1))),
+                    op: BinaryOp::Add,
+                    op_span: Span {line: 0, col: 0},
+                    expr_type: Type::Unknown,
+                })),
+            }))
+        );
+    }
+
+    #[test]
     fn net_add() {
         // net ADD {
-        //     input a: Bool;
+        //     input a: Bool[1:2];
         //     input b: Bool;
 
         //     output sum: Bool;
@@ -346,7 +438,7 @@ mod tests {
         //         n = 1+2,
         //         a := a,
         //         b := b,
-        //         sum := h1_sum[1:1][2], // not correct but used for testing purposes
+        //         sum := h1_sum[1:1][2], 
         //         cout := h1_carry,
         //     };
 
@@ -367,6 +459,11 @@ mod tests {
             Ident("a".to_string()),
             Colon,
             Bool,
+            LSquare,
+            IntLiteral(1),
+            Colon,
+            IntLiteral(2),
+            RSquare,
             Semicolon,
             Input,
             Ident("b".to_string()),
@@ -474,35 +571,39 @@ mod tests {
                 name: build_ident_str("ADD"),
                 items: vec![
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("a"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Array(ArrayType {
+                                element_type: Box::new(CompType::Prim(Type::Int)),
+                                start: Box::new(Expr::Literal(Literal::Int(1))),
+                                end: Box::new(Expr::Literal(Literal::Int(2))),
+                            }),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("b"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("sum"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                     }),
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("cout"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                     }),
                     NetItem::Init(EntInit {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("cin"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         val: Expr::Literal(Literal::Bool(false)),
                     }),
@@ -657,17 +758,17 @@ mod tests {
                 name: build_ident_str("ADD"),
                 items: vec![
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("a"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Error,
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("sum"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                     }),
                 ],
@@ -718,9 +819,9 @@ mod tests {
                 items: vec![
                     NetItem::Error,
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("b"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
@@ -773,17 +874,17 @@ mod tests {
                 name: build_ident_str("ADD"),
                 items: vec![
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("a"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Error,
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: build_ident_str("sum"),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                     }),
                 ],

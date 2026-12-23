@@ -28,7 +28,7 @@ use super::sync::SyncRule;
 use crate::compiler::{
     error_handling::diagnostics::{Diagnostic, Diagnostics, Expected},
     lexer::token::{Token, TokenKind},
-    objects::{ast::*, types::{Type, ArrayType}},
+    objects::{ast::*, types::Type},
 };
 
 impl<'a> Parser<'a> {
@@ -190,36 +190,6 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_type(&mut self, rule: &SyncRule) -> Option<Type> {
-        let mut ty = self.parse_base_type(rule)?;
-
-        while self.peek().kind == TokenKind::LSquare {
-            self.next();
-
-            let start = match self.parse_expr(0) {
-                Some(expr) => expr,
-                None => Expr::Error,
-            };
-
-            self.expect(TokenKind::Colon, rule)?;
-
-            let end = match self.parse_expr(0) {
-                Some(expr) => expr,
-                None => Expr::Error,
-            };
-
-            self.expect(TokenKind::RSquare, rule)?;
-
-            ty = Type::Array(ArrayType {
-                element_type: Box::new(ty),
-                start: Box::new(start),
-                end: Box::new(end),
-            });
-        }
-
-        Some(ty)
-    }
-
-    fn parse_base_type(&mut self, rule: &SyncRule) -> Option<Type> {
         let token = self.next();
 
         match token.kind {
@@ -408,58 +378,6 @@ mod tests {
             }
         );
         assert_eq!(diagnostics.num_errors(), 1);
-    }
-
-    #[test]
-    fn array_types() {
-        // Int[-1:7][1:1+1]
-        let kinds: Vec<TokenKind> = vec![
-            Int,
-            LSquare,
-            Minus,
-            IntLiteral(1),
-            Colon,
-            IntLiteral(7),
-            RSquare,
-            LSquare,
-            IntLiteral(1),
-            Colon,
-            IntLiteral(1),
-            Plus,
-            IntLiteral(1),
-            RSquare,
-            Eof,
-        ];
-        let tokens: Vec<Token> = build_token_vec(kinds);
-
-        let mut diagnostics = Diagnostics::new();
-        let result = Parser::new(tokens, &mut diagnostics).parse_type(&SyncRule::NetItem { depth: 0 });
-
-        diagnostics.debug_print();
-
-        assert_eq!(
-            result,
-            Some(Type::Array(ArrayType {
-                element_type: Box::new(Type::Array(ArrayType {
-                    element_type: Box::new(Type::Int),
-                    start: Box::new(Expr::Unary(UnaryExpr {
-                        expr: Box::new(Expr::Literal(Literal::Int(1))),
-                        op: UnaryOp::Neg,
-                        op_span: Span{line: 0, col: 0},
-                        expr_type: Type::Unknown,
-                    })),
-                    end: Box::new(Expr::Literal(Literal::Int(7))),
-                })),
-                start: Box::new(Expr::Literal(Literal::Int(1))),
-                end: Box::new(Expr::Binary(BinaryExpr {
-                    left: Box::new(Expr::Literal(Literal::Int(1))),
-                    right: Box::new(Expr::Literal(Literal::Int(1))),
-                    op: BinaryOp::Add,
-                    op_span: Span {line: 0, col: 0},
-                    expr_type: Type::Unknown,
-                })),
-            }))
-        );
     }
 
     #[test]

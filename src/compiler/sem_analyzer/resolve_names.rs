@@ -33,7 +33,7 @@ use crate::compiler::{
     objects::{
         ast::*,
         symbol::{NetPort, Symbol, SymbolId, SymbolKind},
-        types::Type,
+        types::{Type, Comptype},
     },
 };
 
@@ -213,7 +213,7 @@ impl<'a> SemAnalyzer<'a> {
                 let (name, span) = self.extract_ident_str(input_ent.param.name)?;
 
                 let symbol_id =
-                    self.find_or_define_symbol(&name, SymbolKind::Ent(Type::Unknown), span);
+                    self.find_or_define_symbol(&name, SymbolKind::Ent(CompType::Unknown), span);
 
                 // Ports need to be accessable outside for instantiaing in other nets
                 if let SymbolKind::Net { ports, .. } = &mut self.symbols[net_id].kind {
@@ -238,7 +238,7 @@ impl<'a> SemAnalyzer<'a> {
             NetItem::Output(mut output_ent) => {
                 let (name, span) = self.extract_ident_str(output_ent.param.name)?;
                 let symbol_id =
-                    self.find_or_define_symbol(&name, SymbolKind::Ent(Type::Unknown), span);
+                    self.find_or_define_symbol(&name, SymbolKind::Ent(CompType::Unknown), span);
 
                 // Ports need to be accessable outside for instantiaing in other nets
                 if let SymbolKind::Net { ports, .. } = &mut self.symbols[net_id].kind {
@@ -265,7 +265,7 @@ impl<'a> SemAnalyzer<'a> {
 
                 ent_init.param.name = Ident::Symbol(self.find_or_define_symbol(
                     &name,
-                    SymbolKind::Ent(Type::Unknown),
+                    SymbolKind::Ent(CompType::Unknown),
                     span,
                 ));
 
@@ -365,7 +365,7 @@ impl<'a> SemAnalyzer<'a> {
 
                 Some(EntRef::Whole(Ident::Symbol(self.find_or_define_symbol(
                     &name,
-                    SymbolKind::Ent(Type::Unknown),
+                    SymbolKind::Ent(CompType::Unknown),
                     span,
                 ))))
             }
@@ -482,8 +482,6 @@ impl<'a> SemAnalyzer<'a> {
                 Some(Type::Custom(Ident::Symbol(symbol_id)))
             }
 
-            Type::Array(array) => Some(Type::Array(array)),
-
             Type::Error => Some(Type::Error),
             Type::Unknown => Some(Type::Unknown), // Should not reach
         }
@@ -578,6 +576,7 @@ mod tests {
     use crate::compiler::lexer::Lexer;
     use crate::compiler::parser::Parser;
     use crate::compiler::sem_analyzer::scope::Scope;
+    use crate::compiler::objects::types::CompType;
 
     #[test]
     fn test_find() {
@@ -1260,12 +1259,12 @@ mod tests {
                 },
                 Symbol {
                     name: "A".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
                     name: "B".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -1283,31 +1282,31 @@ mod tests {
             },
             items: vec![
                 NetItem::Input(InputEnt {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "a".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Bool,
+                        param_type: CompType::Prim(Type::Bool),
                     },
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Output(OutputEnt {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "b".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Float,
+                        param_type: CompType::Prim(Type::Float),
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "c".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Int,
+                        param_type: CompType::Prim(Type::Int),
                     },
                     val: Expr::Literal(Literal::Int(3)),
                 }),
@@ -1381,22 +1380,22 @@ mod tests {
                 name: Ident::Symbol(4),
                 items: vec![
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(5),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(6),
-                            param_type: Type::Float,
+                            param_type: CompType::Prim(Type::Float),
                         },
                     }),
                     NetItem::Init(EntInit {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(7),
-                            param_type: Type::Int,
+                            param_type: CompType::Prim(Type::Int),
                         },
                         val: Expr::Literal(Literal::Int(3)),
                     }),
@@ -1468,12 +1467,12 @@ mod tests {
                 },
                 Symbol {
                     name: "A".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
                     name: "B".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
@@ -1503,22 +1502,22 @@ mod tests {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
                     name: "b".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
                     name: "c".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
                     name: "d".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
@@ -1574,7 +1573,7 @@ mod tests {
                 },
                 Symbol {
                     name: "A".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -1592,22 +1591,22 @@ mod tests {
             },
             items: vec![
                 NetItem::Input(InputEnt {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "a".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Bool,
+                        param_type: CompType::Prim(Type::Bool),
                     },
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Output(OutputEnt {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "b".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Float,
+                        param_type: CompType::Prim(Type::Float),
                     },
                 }),
                 NetItem::Error,
@@ -1674,16 +1673,16 @@ mod tests {
                 name: Ident::Symbol(2),
                 items: vec![
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(3),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(4),
-                            param_type: Type::Float,
+                            param_type: CompType::Prim(Type::Float),
                         },
                     }),
                 ],
@@ -1725,7 +1724,7 @@ mod tests {
                 },
                 Symbol {
                     name: "A".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -1743,22 +1742,22 @@ mod tests {
             },
             items: vec![
                 NetItem::Input(InputEnt {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "a".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Bool,
+                        param_type: CompType::Prim(Type::Bool),
                     },
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Output(OutputEnt {
-                    param: Param {
+                    param: EntParam {
                         name: Ident::Str {
                             val: "b".to_string(),
                             span: Span { line: 0, col: 0 },
                         },
-                        param_type: Type::Bool,
+                        param_type: CompType::Prim(Type::Bool),
                     },
                 }),
                 NetItem::NetInst(NetInst {
@@ -1802,16 +1801,16 @@ mod tests {
                 name: Ident::Symbol(2),
                 items: vec![
                     NetItem::Input(InputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(3),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Output(OutputEnt {
-                        param: Param {
+                        param: EntParam {
                             name: Ident::Symbol(4),
-                            param_type: Type::Bool,
+                            param_type: CompType::Prim(Type::Bool),
                         },
                     }),
                 ],
@@ -2006,12 +2005,12 @@ net SECOND {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 14, col: 11 },
                 },
                 Symbol {
                     name: "q".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 15, col: 12 },
                 },
                 Symbol {
@@ -2039,12 +2038,12 @@ net SECOND {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 21, col: 11 },
                 },
                 Symbol {
                     name: "c".to_string(),
-                    kind: SymbolKind::Ent(Type::Unknown),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
                     span: Span { line: 22, col: 12 },
                 },
             ]
@@ -2094,16 +2093,16 @@ net SECOND {
                                 expr: Expr::Literal(Literal::Int(1)),
                             })),
                             NetItem::Input(InputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(8),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 span: Span { line: 14, col: 5 },
                             }),
                             NetItem::Output(OutputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(9),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                             }),
                             NetItem::RelInst(RelInst {
@@ -2119,16 +2118,16 @@ net SECOND {
                         name: Ident::Symbol(10),
                         items: vec![
                             NetItem::Input(InputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(11),
-                                    param_type: Type::Custom(Ident::Symbol(2)),
+                                    param_type: CompType::Prim(Type::Custom(Ident::Symbol(2))),
                                 },
                                 span: Span { line: 21, col: 5 },
                             }),
                             NetItem::Output(OutputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(12),
-                                    param_type: Type::Custom(Ident::Symbol(2)),
+                                    param_type: CompType::Prim(Type::Custom(Ident::Symbol(2))),
                                 },
                             }),
                             NetItem::NetInst(NetInst {

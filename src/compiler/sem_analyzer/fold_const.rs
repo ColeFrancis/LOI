@@ -32,7 +32,7 @@ use crate::compiler::{
     objects::{
         ast::*,
         symbol::{Symbol, SymbolKind},
-        types::Type,
+        types::{Type, CompType},
     },
 };
 
@@ -104,7 +104,6 @@ impl<'a> SemAnalyzer<'a> {
         rel_t
     }
 
-    // TODO: for input, output, and init fold the array types start and end
     fn fold_net(&mut self, mut net_t: Net) -> Net {
         for item in &mut net_t.items {
             match item {
@@ -123,12 +122,12 @@ impl<'a> SemAnalyzer<'a> {
 
                     let owned_type = match &mut self.symbols[ent_id].kind {
                         SymbolKind::Ent(ent_type) => {
-                            std::mem::replace(ent_type, Type::Unknown)
+                            std::mem::replace(ent_type, CompType::Unknown)
                         }
                         _ => unreachable!("Should be ent symbol"),
                     };
 
-                    let folded_type = self.fold_type(owned_type);
+                    let folded_type = self.fold_comp_type(owned_type);
 
                     match &mut self.symbols[ent_id].kind {
                         SymbolKind::Ent(ent_type) => *ent_type = folded_type,
@@ -143,12 +142,12 @@ impl<'a> SemAnalyzer<'a> {
 
                     let owned_type = match &mut self.symbols[ent_id].kind {
                         SymbolKind::Ent(ent_type) => {
-                            std::mem::replace(ent_type, Type::Unknown)
+                            std::mem::replace(ent_type, CompType::Unknown)
                         }
                         _ => unreachable!("Should be ent symbol"),
                     };
 
-                    let folded_type = self.fold_type(owned_type);
+                    let folded_type = self.fold_comp_type(owned_type);
 
                     match &mut self.symbols[ent_id].kind {
                         SymbolKind::Ent(ent_type) => *ent_type = folded_type,
@@ -163,12 +162,12 @@ impl<'a> SemAnalyzer<'a> {
 
                     let owned_type = match &mut self.symbols[ent_id].kind {
                         SymbolKind::Ent(ent_type) => {
-                            std::mem::replace(ent_type, Type::Unknown)
+                            std::mem::replace(ent_type, CompType::Unknown)
                         }
                         _ => unreachable!("Should be ent symbol"),
                     };
 
-                    let folded_type = self.fold_type(owned_type);
+                    let folded_type = self.fold_comp_type(owned_type);
 
                     match &mut self.symbols[ent_id].kind {
                         SymbolKind::Ent(ent_type) => *ent_type = folded_type,
@@ -223,11 +222,11 @@ impl<'a> SemAnalyzer<'a> {
         net_t
     }
 
-    fn fold_type(&mut self, ty: Type) -> Type {
+    fn fold_comp_type(&mut self, ty: CompType) -> CompType {
         match ty {
-            Type::Array(mut array) => {
+            CompType::Array(mut array) => {
                 array.element_type = Box::new(
-                    self.fold_type(*array.element_type)
+                    self.fold_comp_type(*array.element_type)
                 );
 
                 let start = std::mem::replace(&mut *array.start, Expr::Error);
@@ -236,7 +235,7 @@ impl<'a> SemAnalyzer<'a> {
                 let end = std::mem::replace(&mut *array.end, Expr::Error);
                 array.end = Box::new(self.fold_expr(end, true));
 
-                Type::Array(array)
+                CompType::Array(array)
             }
 
             // Types without expressions or nested types don't need folding.
@@ -323,7 +322,7 @@ mod tests {
             symbols: vec![
                 Symbol {
                     name: "n".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -400,22 +399,22 @@ mod tests {
                         name: Ident::Symbol(3),
                         items: vec![
                             NetItem::Input(InputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(4),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 span: Span { line: 0, col: 0 },
                             }),
                             NetItem::Output(OutputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(5),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                             }),
                             NetItem::Init(EntInit {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(6),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 val: Expr::Binary(BinaryExpr {
                                     left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -490,8 +489,8 @@ mod tests {
                 },
                 Symbol {
                     name: "in".to_string(),
-                    kind: SymbolKind::Ent(Type::Array(ArrayType {
-                        element_type: Box::new(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Array(ArrayType {
+                        element_type: Box::new(CompType::Prim(Type::Int)),
                         start: Box::new(Expr::Literal(Literal::Int(0))),
                         end: Box::new(Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(3))),
@@ -505,12 +504,12 @@ mod tests {
                 },
                 Symbol {
                     name: "out".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
                     name: "b".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -547,22 +546,22 @@ mod tests {
                         name: Ident::Symbol(3),
                         items: vec![
                             NetItem::Input(InputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(4),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 span: Span { line: 0, col: 0 },
                             }),
                             NetItem::Output(OutputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(5),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                             }),
                             NetItem::Init(EntInit {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(6),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 val: Expr::Literal(Literal::Int(3)),
                             }),
@@ -627,8 +626,8 @@ mod tests {
             },
             Symbol {
                 name: "in".to_string(),
-                kind: SymbolKind::Ent(Type::Array(ArrayType {
-                    element_type: Box::new(Type::Int),
+                kind: SymbolKind::Ent(CompType::Array(ArrayType {
+                    element_type: Box::new(CompType::Prim(Type::Int)),
                     start: Box::new(Expr::Literal(Literal::Int(0))),
                     end: Box::new(Expr::Literal(Literal::Int(3))),
                 })),
@@ -636,12 +635,12 @@ mod tests {
             },
             Symbol {
                 name: "out".to_string(),
-                kind: SymbolKind::Ent(Type::Int),
+                kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                 span: Span { line: 0, col: 0 },
             },
             Symbol {
                 name: "b".to_string(),
-                kind: SymbolKind::Ent(Type::Int),
+                kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                 span: Span { line: 0, col: 0 },
             },
         ],);

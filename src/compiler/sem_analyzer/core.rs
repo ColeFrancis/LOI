@@ -60,7 +60,7 @@ mod tests {
     use crate::compiler::lexer::Lexer;
     use crate::compiler::objects::ast::*;
     use crate::compiler::objects::symbol::{NetPort, SymbolKind};
-    use crate::compiler::objects::types::Type;
+    use crate::compiler::objects::types::{Type, CompType};
     use crate::compiler::parser::Parser;
 
     #[test]
@@ -173,12 +173,12 @@ net SECOND {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 14, col: 11 },
                 },
                 Symbol {
                     name: "q".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 15, col: 12 },
                 },
                 Symbol {
@@ -206,12 +206,12 @@ net SECOND {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 21, col: 11 },
                 },
                 Symbol {
                     name: "c".to_string(),
-                    kind: SymbolKind::Ent(Type::Int),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 22, col: 12 },
                 },
             ]
@@ -240,16 +240,16 @@ net SECOND {
                         name: Ident::Symbol(6),
                         items: vec![
                             NetItem::Input(InputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(7),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 span: Span { line: 14, col: 5 },
                             }),
                             NetItem::Output(OutputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(8),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                             }),
                             NetItem::RelInst(RelInst {
@@ -265,22 +265,22 @@ net SECOND {
                         name: Ident::Symbol(9),
                         items: vec![
                             NetItem::Input(InputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(10),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 span: Span { line: 21, col: 5 },
                             }),
                             NetItem::Output(OutputEnt {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(11),
-                                    param_type: Type::Int,
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                             }),
                             NetItem::Init(EntInit {
-                                param: Param {
+                                param: EntParam {
                                     name: Ident::Symbol(10),
-                                    param_type: Type::Int
+                                    param_type: CompType::Prim(Type::Int),
                                 },
                                 val: Expr::Literal(Literal::Int(2)),
                             }),

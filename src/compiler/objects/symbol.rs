@@ -25,7 +25,7 @@
 use std::collections::HashMap;
 
 use super::ast::{Literal, Expr};
-use super::types::Type;
+use super::types::{Type, CompType};
 use crate::compiler::error_handling::span::Span;
 
 pub type SymbolId = usize;
@@ -52,13 +52,7 @@ pub enum SymbolKind {
         parent: SymbolId,
         mapping: usize,
     },
-    Ent(Type),
-    // EntArray {
-    //     ent_type: Type,
-    //     start: Expr,
-    //     end: Expr,
-    //     elements: Option<Vec<SymbolId>>,
-    // },
+    Ent(CompType),
     Rel_t {
         input_types: Vec<Type>,
         return_type: Type,
