@@ -64,7 +64,8 @@ impl<'a> SemAnalyzer<'a> {
                     return None; // Not reachable
                 };
 
-                input_ent.param.param_type = self.check_comp_type_expr_type(input_ent.param.param_type, self.symbols[id].span.clone())?;
+                input_ent.param.param_type = self.check_comp_type_expr_type(input_ent.param.param_type, self.symbols[id].span.clone())
+                    .unwrap_or(CompType::Error);
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
                     *ty = input_ent.param.param_type.clone();
@@ -78,7 +79,8 @@ impl<'a> SemAnalyzer<'a> {
                     return None; // Not reachable
                 };
 
-                output_ent.param.param_type = self.check_comp_type_expr_type(output_ent.param.param_type, self.symbols[id].span.clone())?;
+                output_ent.param.param_type = self.check_comp_type_expr_type(output_ent.param.param_type, self.symbols[id].span.clone())
+                    .unwrap_or(CompType::Error);
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
                     *ty = output_ent.param.param_type.clone();
@@ -92,7 +94,8 @@ impl<'a> SemAnalyzer<'a> {
                     return None; // Not reachable
                 };
 
-                entity.param.param_type = self.check_comp_type_expr_type(entity.param.param_type, self.symbols[id].span.clone())?;
+                entity.param.param_type = self.check_comp_type_expr_type(entity.param.param_type, self.symbols[id].span.clone())
+                    .unwrap_or(CompType::Error);
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
                     *ty = entity.param.param_type.clone();
@@ -115,7 +118,7 @@ impl<'a> SemAnalyzer<'a> {
 
                 if ent_type == Type::Unknown {
                     if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
-                        *ty = CompType::Prim(expr_type);
+                        *ty = Self::add_array_depth(CompType::Prim(expr_type), ent_ref_depth);
                     }
                 } else {
                     self.verify_return_type(&ent_type, &expr_type, &ent_span)?;
@@ -450,7 +453,7 @@ impl<'a> SemAnalyzer<'a> {
 
                         let ty = self.get_expr_type(&expr);
 
-                        self.verify_return_type(&Type::Int, &ty, &span);
+                        self.verify_return_type(&Type::Int, &ty, &span)?;
 
                         Some(Box::new(expr))
                     }
@@ -462,7 +465,7 @@ impl<'a> SemAnalyzer<'a> {
 
                         let ty = self.get_expr_type(&expr);
 
-                        self.verify_return_type(&Type::Int, &ty, &span);
+                        self.verify_return_type(&Type::Int, &ty, &span)?;
 
                         Some(Box::new(expr))
                     }
@@ -584,7 +587,7 @@ mod tests {
     fn check_net_1() {
         // net TEST {
         //     input a: Bool;
-        //     init a: Bool = true;
+        //     init a = true;
         // }
         let mut diagnostics = Diagnostics::new();
         let mut sem_analyzer = SemAnalyzer {
@@ -1345,7 +1348,7 @@ mod tests {
     }
 
     #[test]
-    fn check_net_16() {
+    fn check_net_6() {
         // net TEST {
         //     input a: Bool;
         //
@@ -2167,7 +2170,7 @@ mod tests {
     fn check_net_10() {
         // net TEST {
         //     input a: Float;
-        //     init a: Float = -1;
+        //     init a = -1;
         // }
         let mut diagnostics = Diagnostics::new();
         let mut sem_analyzer = SemAnalyzer {
@@ -2656,5 +2659,1062 @@ mod tests {
 
         assert!(!result.is_none());
         assert_eq!(diagnostics.num_errors(), 0);
+    }
+
+    #[test]
+    fn check_net_15() {
+        // net TEST {
+        //     input a: Float;
+        //     input b: COIN;
+        //     output c: Float[0:1];
+
+        //     ADD(a, b) := c[0];
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "COIN".to_string(),
+                    kind: SymbolKind::EntType,
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "H".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 0,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "T".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 1,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "ADD".to_string(),
+                    kind: SymbolKind::Rel_t {
+                        input_types: vec![Type::Float, Type::Custom(Ident::Symbol(0))],
+                        return_type: Type::Float,
+                        
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([
+                            (
+                                "a".to_string(),
+                                NetPort {
+                                    symbol: 5,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "b".to_string(),
+                                NetPort {
+                                    symbol: 6,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "c".to_string(),
+                                NetPort {
+                                    symbol: 7,
+                                    input: false,
+                                },
+                            ),
+                        ]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "c".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(4),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(5),
+                        param_type: CompType::Prim(Type::Float),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(6),
+                        param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Output(OutputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(7),
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Float)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                        }),
+                    },
+                }),
+                NetItem::RelInst(RelInst {
+                    asignee: EntRef::Element(EntArrayElement {
+                        name: Box::new(EntRef::Whole(Ident::Symbol(7))),
+                        element: Expr::Literal(Literal::Int(0)),
+                    }),
+                    rel: Ident::Symbol(3),
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
+                    delay: Expr::Literal(Literal::Int(1)),
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            sem_analyzer.symbols,
+            vec![
+                Symbol {
+                    name: "COIN".to_string(),
+                    kind: SymbolKind::EntType,
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "H".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 0,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "T".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 1,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "ADD".to_string(),
+                    kind: SymbolKind::Rel_t {
+                        input_types: vec![Type::Float, Type::Custom(Ident::Symbol(0))],
+                        return_type: Type::Float,
+                        
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([
+                            (
+                                "a".to_string(),
+                                NetPort {
+                                    symbol: 5,
+                                    input: true,
+                                }
+                            ),
+                            (
+                                "b".to_string(),
+                                NetPort {
+                                    symbol: 6,
+                                    input: true,
+                                }
+                            ),
+                            (
+                                "c".to_string(),
+                                NetPort {
+                                    symbol: 7,
+                                    input: false,
+                                }
+                            ),
+                        ]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Float)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Custom(Ident::Symbol(0)))),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "c".to_string(),
+                    kind: SymbolKind::Ent(CompType::Array(ArrayType {
+                        element_type: Box::new(CompType::Prim(Type::Float)),
+                        start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                        end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                    }),),
+                    span: Span { line: 0, col: 0 },
+                },
+            ]
+        );
+        assert_eq!(diagnostics.num_errors(), 0);
+    }
+
+    #[test]
+    fn check_net_16() {
+        // net TEST {
+        //     input a: Float;
+        //     input b: COIN;
+        //     output c: Float[0:1];
+
+        //     ADD(a, b) := c; // c is array
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "COIN".to_string(),
+                    kind: SymbolKind::EntType,
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "H".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 0,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "T".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 1,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "ADD".to_string(),
+                    kind: SymbolKind::Rel_t {
+                        input_types: vec![Type::Float, Type::Custom(Ident::Symbol(0))],
+                        return_type: Type::Float,
+                        
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([
+                            (
+                                "a".to_string(),
+                                NetPort {
+                                    symbol: 5,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "b".to_string(),
+                                NetPort {
+                                    symbol: 6,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "c".to_string(),
+                                NetPort {
+                                    symbol: 7,
+                                    input: false,
+                                },
+                            ),
+                        ]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "c".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(4),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(5),
+                        param_type: CompType::Prim(Type::Float),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(6),
+                        param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Output(OutputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(7),
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Float)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                        }),
+                    },
+                }),
+                NetItem::RelInst(RelInst {
+                    asignee: EntRef::Whole(Ident::Symbol(7)),
+                    rel: Ident::Symbol(3),
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
+                    delay: Expr::Literal(Literal::Int(1)),
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(4),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(5),
+                            param_type: CompType::Prim(Type::Float),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(6),
+                            param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Output(OutputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(7),
+                            param_type: CompType::Array(ArrayType {
+                                element_type: Box::new(CompType::Prim(Type::Float)),
+                                start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                                end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                            }),
+                        },
+                    }),
+                    NetItem::Error,
+                ],
+            })
+        );
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn check_net_17() {
+        // net TEST {
+        //     input a: Float;
+        //     input b: COIN;
+        //     output c: Float[0:2];
+
+        //     ADD(a, b) := c[0:1]; // c is array
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "COIN".to_string(),
+                    kind: SymbolKind::EntType,
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "H".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 0,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "T".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 1,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "ADD".to_string(),
+                    kind: SymbolKind::Rel_t {
+                        input_types: vec![Type::Float, Type::Custom(Ident::Symbol(0))],
+                        return_type: Type::Float,
+                        
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([
+                            (
+                                "a".to_string(),
+                                NetPort {
+                                    symbol: 5,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "b".to_string(),
+                                NetPort {
+                                    symbol: 6,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "c".to_string(),
+                                NetPort {
+                                    symbol: 7,
+                                    input: false,
+                                },
+                            ),
+                        ]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "c".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(4),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(5),
+                        param_type: CompType::Prim(Type::Float),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(6),
+                        param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Output(OutputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(7),
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Float)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(2)))),
+                        }),
+                    },
+                }),
+                NetItem::RelInst(RelInst {
+                    asignee: EntRef::Slice(EntArraySlice {
+                        name: Box::new(EntRef::Whole(Ident::Symbol(7))),
+                        start: Expr::Literal(Literal::Int(0)),
+                        end: Expr::Literal(Literal::Int(1)),
+                    }),
+                    rel: Ident::Symbol(3),
+                    args: vec![EntRef::Whole(Ident::Symbol(5)), EntRef::Whole(Ident::Symbol(6))],
+                    delay: Expr::Literal(Literal::Int(1)),
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(4),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(5),
+                            param_type: CompType::Prim(Type::Float),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(6),
+                            param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Output(OutputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(7),
+                            param_type: CompType::Array(ArrayType {
+                                element_type: Box::new(CompType::Prim(Type::Float)),
+                                start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                                end: Some(Box::new(Expr::Literal(Literal::Int(2)))),
+                            }),
+                        },
+                    }),
+                    NetItem::Error,
+                ],
+            })
+        );
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn check_net_18() {
+        // net TEST {
+        //     input a: Float;
+        //     input b: COIN;
+        //     output c: Float;
+
+        //     ADD {
+        //         A := a,
+        //         B := b,
+        //         C := c, // C is an array
+        //     };
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "COIN".to_string(),
+                    kind: SymbolKind::EntType,
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "H".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 0,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "T".to_string(),
+                    kind: SymbolKind::EntMember {
+                        parent: 0,
+                        mapping: 1,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "ADD".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([
+                            (
+                                "A".to_string(),
+                                NetPort {
+                                    symbol: 4,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "B".to_string(),
+                                NetPort {
+                                    symbol: 5,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "C".to_string(),
+                                NetPort {
+                                    symbol: 6,
+                                    input: false,
+                                },
+                            ),
+                        ]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "A".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Float)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "B".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Custom(Ident::Symbol(0)))),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "C".to_string(),
+                    kind: SymbolKind::Ent(CompType::Array(ArrayType {
+                        element_type: Box::new(CompType::Prim(Type::Float)),
+                        start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                        end: Some(Box::new(Expr::Literal(Literal::Int(2)))),
+                    })),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([
+                            (
+                                "a".to_string(),
+                                NetPort {
+                                    symbol: 8,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "b".to_string(),
+                                NetPort {
+                                    symbol: 6,
+                                    input: true,
+                                },
+                            ),
+                            (
+                                "c".to_string(),
+                                NetPort {
+                                    symbol: 10,
+                                    input: false,
+                                },
+                            ),
+                        ]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "c".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(4),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(8),
+                        param_type: CompType::Prim(Type::Float),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(9),
+                        param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(10),
+                        param_type: CompType::Prim(Type::Float),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::NetInst(NetInst {
+                    net: Ident::Symbol(3),
+                    reassigns: vec![],
+                    connections: vec![
+                        Connection {
+                            port: Ident::Symbol(4),
+                            ent: EntRef::Whole(Ident::Symbol(8)),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        Connection {
+                            port: Ident::Symbol(5),
+                            ent: EntRef::Whole(Ident::Symbol(9)),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        Connection {
+                            port: Ident::Symbol(6),
+                            ent: EntRef::Whole(Ident::Symbol(10)),
+                            span: Span { line: 0, col: 0 },
+                        },
+                    ],
+                    span: Span{line: 0, col: 0},
+                }),
+            ],
+        });
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(4),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(8),
+                            param_type: CompType::Prim(Type::Float),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(9),
+                            param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(10),
+                            param_type: CompType::Prim(Type::Float),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Error,
+                ],
+            })
+        );
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn check_net_19() {
+        // net TEST {
+        //     input a: Bool[0:1];
+        //
+        //     a := b;
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            },
+                        )]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let _result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(0),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(1),
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Bool)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                        }),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Alias(EntAlias {
+                    left: EntRef::Whole(Ident::Symbol(1)),
+                    right: EntRef::Whole(Ident::Symbol(2)),
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            sem_analyzer.symbols,
+            vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            }
+                        ),]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Array(ArrayType {
+                        element_type: Box::new(CompType::Prim(Type::Bool)),
+                        start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                        end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                    })),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Array(ArrayType {
+                        element_type: Box::new(CompType::Prim(Type::Bool)),
+                        start: None,
+                        end: None,
+                    })),
+                    span: Span { line: 0, col: 0 },
+                },
+            ]
+        );
+        assert_eq!(diagnostics.num_errors(), 0);
+    }
+
+    #[test]
+    fn check_net_20() {
+        // net TEST {
+        //     input a: Bool[0,1.0]; // float type array bound
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            },
+                        )]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(0),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(1),
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Float)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Float(1.0)))),
+                        }),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(0),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(1),
+                        param_type: CompType::Error,
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                ],
+            })
+        );
+        assert_eq!(
+            sem_analyzer.symbols,
+            vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            }
+                        ),]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Error),
+                    span: Span { line: 0, col: 0 },
+                },
+            ]
+        );
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn check_net_21() {
+        // net TEST {
+        //     input a: Bool[0,1];
+        //     init a[0.0] = true;
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            },
+                        )]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Unknown),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(0),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(1),
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Float)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                        }),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Init(EntInit {
+                    ent: EntRef::Element(EntArrayElement {
+                        name: Box::new(EntRef::Whole(Ident::Symbol(1))),
+                        element: Expr::Literal(Literal::Float(0.0)),
+                    }),
+                    val: Expr::Literal(Literal::Bool(true)),
+                }),
+            ],
+        });
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(0),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(1),
+                            param_type: CompType::Array(ArrayType {
+                                element_type: Box::new(CompType::Prim(Type::Float)),
+                                start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                                end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                            }),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Error,
+                ],
+            })
+        );
+        assert_eq!(diagnostics.num_errors(), 1);
     }
 }
