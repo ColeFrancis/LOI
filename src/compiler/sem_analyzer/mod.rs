@@ -14,6 +14,7 @@
 
 mod check_expr;
 mod check_types;
+mod check_net;
 mod core;
 //mod fold_const;
 //mod fold_expr;
