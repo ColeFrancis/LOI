@@ -20,6 +20,7 @@
 //!
 //! - All incoming symbols will have Type::Unknown
 //! - With ent alias statements, at least one of the types must be known before
+//! - For array types, bounds are not known until after fold_const, but the underlying type and nesting depth shall be verified
 //!
 //! Author: Cole Francis
 
@@ -115,6 +116,7 @@ impl<'a> SemAnalyzer<'a> {
         Some(rel_t)
     }
 
+    // TODO: Because it is so heavy, maybe move all net checking to its own file check_net
     fn check_net(&mut self, mut net: Net) -> Option<Net> {
         // For each net inst, verify the type
         // Verify type for init
@@ -138,12 +140,12 @@ impl<'a> SemAnalyzer<'a> {
                 Statement::Error => Some(NetItem::Error),
             }
 
-            NetItem::Input(input_ent) => {
+            NetItem::Input(mut input_ent) => {
                 let Ident::Symbol(id) = input_ent.param.name else {
                     return None; // Not reachable
                 };
 
-                // TODO: Check the type of array bounds  and test
+                input_ent.param.param_type = self.check_comp_type_expr_type(input_ent.param.param_type, self.symbols[id].span.clone())?;
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
                     *ty = input_ent.param.param_type.clone();
@@ -152,12 +154,12 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::Input(input_ent))
             }
 
-            NetItem::Output(output_ent) => {
+            NetItem::Output(mut output_ent) => {
                 let Ident::Symbol(id) = output_ent.param.name else {
                     return None; // Not reachable
                 };
 
-                // TODO: Check the type of array bounds and test
+                output_ent.param.param_type = self.check_comp_type_expr_type(output_ent.param.param_type, self.symbols[id].span.clone())?;
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
                     *ty = output_ent.param.param_type.clone();
@@ -166,12 +168,12 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::Output(output_ent))
             }
 
-            NetItem::Ent(entity) => {
+            NetItem::Ent(mut entity) => {
                 let Ident::Symbol(id) = entity.param.name else {
                     return None; // Not reachable
                 };
 
-                // TODO: Check the type of array bounds and test
+                entity.param.param_type = self.check_comp_type_expr_type(entity.param.param_type, self.symbols[id].span.clone())?;
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
                     *ty = entity.param.param_type.clone();
@@ -181,14 +183,13 @@ impl<'a> SemAnalyzer<'a> {
             }
 
             NetItem::Init(mut ent_init) => {
-                ent_init.ent = self.check_ent_ref_expr_type(ent_init.ent, Span{line: 0, col: 0})?;
-
                 let (id, ent_ref_depth) = self.extract_ent_ref_symbol_and_depth(&ent_init.ent)?;
 
-                let (ent_type, ent_type_depth) = self.get_type_and_depth_from_id(id)?;
+                let (ent_type, ent_type_depth, ent_span) = self.get_type_and_depth_from_id(id)?;
+                
+                ent_init.ent = self.check_ent_ref_expr_type(ent_init.ent, ent_span)?;
 
-                // TODO: Get span working here
-                self.resolve_depth(ent_type_depth, ent_ref_depth, Span{line: 0, col: 0})?;
+                self.resolve_depth(ent_type_depth, ent_ref_depth, ent_span)?;
 
                 ent_init.val = self.add_types_expr(ent_init.val)?;
                 let expr_type = self.get_expr_type(&ent_init.val);
@@ -198,27 +199,24 @@ impl<'a> SemAnalyzer<'a> {
                         *ty = CompType::Prim(expr_type);
                     }
                 } else {
-                    // TODO: Get Span working here
-                    self.verify_return_type(&ent_type, &expr_type, &Span{line: 0, col: 0})?;
+                    self.verify_return_type(&ent_type, &expr_type, &ent_span)?;
                 }
 
                 Some(NetItem::Init(ent_init))
             }
 
-            // Rule: One of the entities must already have a known type?
             NetItem::Alias(mut ent_alias) => {
-                ent_alias.left = self.check_ent_ref_expr_type(ent_alias.left, Span{line: 0, col: 0})?;
-                ent_alias.right = self.check_ent_ref_expr_type(ent_alias.right, Span{line: 0, col: 0})?;
-
                 let (id_l, ent_ref_depth_l) = self.extract_ent_ref_symbol_and_depth(&ent_alias.left)?;
                 let (id_r, ent_ref_depth_r) = self.extract_ent_ref_symbol_and_depth(&ent_alias.right)?;
 
-                let (type_l, ent_type_depth_l) = self.get_type_and_depth_from_id(id_l)?;
-                let (type_r, ent_type_depth_r) = self.get_type_and_depth_from_id(id_r)?;
+                let (type_l, ent_type_depth_l, span_l) = self.get_type_and_depth_from_id(id_l)?;
+                let (type_r, ent_type_depth_r, span_r) = self.get_type_and_depth_from_id(id_r)?;
+                
+                ent_alias.left = self.check_ent_ref_expr_type(ent_alias.left, span_l)?;
+                ent_alias.right = self.check_ent_ref_expr_type(ent_alias.right, span_r)?;
 
-                // TODO: Get span working
-                let relative_depth_l = self.resolve_depth(ent_type_depth_l, ent_ref_depth_l, Span{line: 0, col: 0})?;
-                let relative_depth_r = self.resolve_depth(ent_type_depth_r, ent_ref_depth_r, Span{line: 0, col: 0})?;
+                let relative_depth_l = self.resolve_depth(ent_type_depth_l, ent_ref_depth_l, span_l)?;
+                let relative_depth_r = self.resolve_depth(ent_type_depth_r, ent_ref_depth_r, span_r)?;
 
                 // TODO: test depths in cases where one is unknown. For example: unknown_type[4] := known_type[2][1]
                 match (type_l, type_r) {
@@ -307,27 +305,28 @@ impl<'a> SemAnalyzer<'a> {
                 }
 
                 for (arg, expected_type) in rel_inst.args.iter_mut().zip(input_types) {
-                    *arg = self.check_ent_ref_expr_type(std::mem::replace(arg, EntRef::Error), Span{line: 0, col: 0})?;
-
                     let (arg_id, arg_ref_depth) = self.extract_ent_ref_symbol_and_depth(arg)?;
 
-                    let (actual_type, arg_type_depth) = self.get_type_and_depth_from_id(arg_id)?;
+                    let (actual_type, arg_type_depth, arg_span) = self.get_type_and_depth_from_id(arg_id)?;
                     
-                    let relative_depth = self.resolve_depth(arg_type_depth, arg_ref_depth, Span{line: 0, col: 0})?;
+                    // We can check after because it only modifies array bounds
+                    *arg = self.check_ent_ref_expr_type(std::mem::replace(arg, EntRef::Error), arg_span)?;
+                    
+                    let relative_depth = self.resolve_depth(arg_type_depth, arg_ref_depth, arg_span)?;
 
                     // relations can only accept scalars
                     if relative_depth != 0 {
                         self.diagnostics.error(Diagnostic::IncompatibleDepths {
                             left_depth: 0,
                             right_depth: relative_depth,
-                            span: Span{line: 0, col: 0},
+                            span: arg_span,
                         });
 
                         return None;
                     }
 
                     let type_unknown = actual_type == Type::Unknown;
-                    let new_type = self.compare_ent_types(actual_type, expected_type, &Span{line: 0, col: 0})?;
+                    let new_type = self.compare_ent_types(actual_type, expected_type, &arg_span)?;
 
                     if type_unknown {
                         if let SymbolKind::Ent(ty) = &mut self.symbols[arg_id].kind {
@@ -335,15 +334,14 @@ impl<'a> SemAnalyzer<'a> {
                         }
                     }
                 }
-
-                rel_inst.asignee = self.check_ent_ref_expr_type(rel_inst.asignee, Span{line: 0, col: 0})?;
                 
                 let (asignee_id, asignee_ref_depth) = self.extract_ent_ref_symbol_and_depth(&rel_inst.asignee)?;
 
-                // let (asignee_type, span) = self.get_ent_type_from_id(asignee_id)?;
-                let (asignee_type, asignee_type_depth) = self.get_type_and_depth_from_id(asignee_id)?;
+                let (asignee_type, asignee_type_depth, asignee_span) = self.get_type_and_depth_from_id(asignee_id)?;
+                
+                rel_inst.asignee = self.check_ent_ref_expr_type(rel_inst.asignee, asignee_span)?;
 
-                let asignee_relative_depth = self.resolve_depth(asignee_type_depth, asignee_ref_depth, Span{line: 0, col: 0})?;
+                let asignee_relative_depth = self.resolve_depth(asignee_type_depth, asignee_ref_depth, asignee_span)?;
 
                 // relations can only output scalars
                 if asignee_relative_depth != 0 {
@@ -357,7 +355,7 @@ impl<'a> SemAnalyzer<'a> {
                 }
 
                 let type_unknown = asignee_type == Type::Unknown;
-                let new_type = self.compare_ent_types(asignee_type, return_type, &Span{line: 0, col: 0})?;
+                let new_type = self.compare_ent_types(asignee_type, return_type, &asignee_span)?;
                 
                 // if ent is first declared here, its type will be Unknown and it needs to be set based on the rel_t
                 if type_unknown {
@@ -425,15 +423,11 @@ impl<'a> SemAnalyzer<'a> {
                     };
                     match ports.get(connection_port_name) {
                         Some(inst_port) => {
-                            // let (inst_port_type, inst_port_span) =
-                            //     self.get_ent_type_from_id(inst_port.symbol)?;
-                            let (inst_port_type, inst_port_type_depth) = self.get_type_and_depth_from_id(inst_port.symbol)?;
+                            let (inst_port_type, inst_port_type_depth, inst_port_span) = self.get_type_and_depth_from_id(inst_port.symbol)?;
 
-                            // let (connection_ent_type, _connection_ent_span) =
-                            //     self.get_ent_type_from_id(connection_ent_id)?;
-                            let (connection_ent_type, connection_ent_type_depth) = self.get_type_and_depth_from_id(connection_ent_id)?;
+                            let (connection_ent_type, connection_ent_type_depth, connection_ent_span) = self.get_type_and_depth_from_id(connection_ent_id)?;
 
-                            let connection_ent_relative_depth = self.resolve_depth(connection_ent_type_depth, connection_ent_ref_depth, Span{line: 0, col: 0})?;
+                            let connection_ent_relative_depth = self.resolve_depth(connection_ent_type_depth, connection_ent_ref_depth, connection_ent_span)?;
 
                             // if an ent is first declared as a connection, we need to set its type here
                             if connection_ent_type == Type::Unknown {
@@ -452,16 +446,23 @@ impl<'a> SemAnalyzer<'a> {
                                 self.diagnostics.error(Diagnostic::MismatchedEntType {
                                     expected: connection_ent_type,
                                     found: inst_port_type,
-                                    span: Span{line: 0, col: 0} //inst_port_span,
+                                    span: inst_port_span,
                                 });
 
                                 return None;
 
                             } else if inst_port_type_depth != connection_ent_relative_depth {
+                                // If either are type error, return early to not report extra errors for the same problem
+                                if inst_port_type == Type::Error
+                                    || connection_ent_type == Type::Error
+                                {
+                                    return None;
+                                }
+
                                 self.diagnostics.error(Diagnostic::IncompatibleDepths {
                                     left_depth: inst_port_type_depth,
                                     right_depth: connection_ent_relative_depth,
-                                    span: Span{line: 0, col: 0} //inst_port_span,
+                                    span: inst_port_span,
                                 });
 
                                 return None;
@@ -544,7 +545,7 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
-    // TODO: Check with in ent_alias, rel_inst, or net_inst
+    // TODO: Test with in ent_alias, rel_inst, or net_inst
     fn check_ent_ref_expr_type(&mut self, ent_ref: EntRef, span: Span) -> Option<EntRef> {
         match ent_ref {
             EntRef::Whole(whole) => Some(EntRef::Whole(whole)),
@@ -577,6 +578,47 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
+    // TODO: Test with input, output, or entity
+    fn check_comp_type_expr_type(&mut self, comp_type: CompType, span: Span) -> Option<CompType> {
+        match comp_type {
+            CompType::Prim(ty) => Some(CompType::Prim(ty)),
+
+            CompType::Array(mut array_type) => {
+                array_type.start = match array_type.start {
+                    Some(expr) => {
+                        let expr = self.add_types_expr(*expr)?;
+
+                        let ty = self.get_expr_type(&expr);
+
+                        self.verify_return_type(&Type::Int, &ty, &span);
+
+                        Some(Box::new(expr))
+                    }
+                    None => None,
+                };
+                array_type.end = match array_type.end {
+                    Some(expr) => {
+                        let expr = self.add_types_expr(*expr)?;
+
+                        let ty = self.get_expr_type(&expr);
+
+                        self.verify_return_type(&Type::Int, &ty, &span);
+
+                        Some(Box::new(expr))
+                    }
+                    None => None,
+                };
+
+                array_type.element_type = Box::new(self.check_comp_type_expr_type(*array_type.element_type, span)?);
+
+                Some(CompType::Array(array_type))
+            }
+
+            CompType::Unknown => Some(CompType::Unknown),
+            CompType::Error => Some(CompType::Error),
+        }
+    }
+
     fn extract_ent_ref_symbol_and_depth(&self, ent_ref: &EntRef) -> Option<(usize, usize)> {
         match ent_ref {
             EntRef::Whole(Ident::Symbol(id)) => Some((*id, 0)),
@@ -591,9 +633,13 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
-    fn get_type_and_depth_from_id(&self, id: usize) -> Option<(Type, usize)> {
+    fn get_type_and_depth_from_id(&self, id: usize) -> Option<(Type, usize, Span)> {
         match &self.symbols[id].kind {
-            SymbolKind::Ent(comp_type) => Some(Self::extract_type_and_depth(comp_type)),
+            SymbolKind::Ent(comp_type) => {
+                let (ty, depth) = Self::extract_type_and_depth(comp_type);
+
+                Some((ty, depth, self.symbols[id].span.clone()))
+            }
             _ => None,
         }
     }
