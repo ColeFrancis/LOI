@@ -33,7 +33,7 @@ use crate::compiler::{
     objects::{
         ast::*,
         symbol::{NetPort, Symbol, SymbolId, SymbolKind},
-        types::{Type, Comptype},
+        types::{Type, CompType, ArrayType},
     },
 };
 
@@ -211,9 +211,7 @@ impl<'a> SemAnalyzer<'a> {
 
             NetItem::Input(mut input_ent) => {
                 let (name, span) = self.extract_ident_str(input_ent.param.name)?;
-
-                let symbol_id =
-                    self.find_or_define_symbol(&name, SymbolKind::Ent(CompType::Unknown), span);
+                let symbol_id = self.define_symbol(name.clone(), SymbolKind::Ent(CompType::Unknown), span)?;
 
                 // Ports need to be accessable outside for instantiaing in other nets
                 if let SymbolKind::Net { ports, .. } = &mut self.symbols[net_id].kind {
@@ -229,16 +227,15 @@ impl<'a> SemAnalyzer<'a> {
                 input_ent.param.name = Ident::Symbol(symbol_id);
 
                 input_ent.param.param_type = self
-                    .resolve_type(input_ent.param.param_type)
-                    .unwrap_or(Type::Error);
+                    .resolve_comp_type(input_ent.param.param_type)
+                    .unwrap_or(CompType::Error);
 
                 Some(NetItem::Input(input_ent))
             }
 
             NetItem::Output(mut output_ent) => {
                 let (name, span) = self.extract_ident_str(output_ent.param.name)?;
-                let symbol_id =
-                    self.find_or_define_symbol(&name, SymbolKind::Ent(CompType::Unknown), span);
+                let symbol_id = self.define_symbol(name.clone(), SymbolKind::Ent(CompType::Unknown), span)?;
 
                 // Ports need to be accessable outside for instantiaing in other nets
                 if let SymbolKind::Net { ports, .. } = &mut self.symbols[net_id].kind {
@@ -254,24 +251,27 @@ impl<'a> SemAnalyzer<'a> {
                 output_ent.param.name = Ident::Symbol(symbol_id);
 
                 output_ent.param.param_type = self
-                    .resolve_type(output_ent.param.param_type)
-                    .unwrap_or(Type::Error);
+                    .resolve_comp_type(output_ent.param.param_type)
+                    .unwrap_or(CompType::Error);
 
                 Some(NetItem::Output(output_ent))
             }
 
+            NetItem::Ent(mut entity) => {
+                let (name, span) = self.extract_ident_str(entity.param.name)?;
+                let symbol_id = self.define_symbol(name, SymbolKind::Ent(CompType::Unknown), span)?;
+
+                entity.param.name = Ident::Symbol(symbol_id);
+
+                entity.param.param_type = self
+                    .resolve_comp_type(entity.param.param_type)
+                    .unwrap_or(CompType::Error);
+
+                Some(NetItem::Ent(entity))
+            }
+
             NetItem::Init(mut ent_init) => {
-                let (name, span) = self.extract_ident_str(ent_init.param.name)?;
-
-                ent_init.param.name = Ident::Symbol(self.find_or_define_symbol(
-                    &name,
-                    SymbolKind::Ent(CompType::Unknown),
-                    span,
-                ));
-
-                ent_init.param.param_type = self
-                    .resolve_type(ent_init.param.param_type)
-                    .unwrap_or(Type::Error);
+                ent_init.ent = self.resolve_ent_ref(ent_init.ent)?;
 
                 ent_init.val = self.resolve_expr(ent_init.val).unwrap_or(Expr::Error);
 
@@ -484,6 +484,35 @@ impl<'a> SemAnalyzer<'a> {
 
             Type::Error => Some(Type::Error),
             Type::Unknown => Some(Type::Unknown), // Should not reach
+        }
+    }
+
+    fn resolve_comp_type(&mut self, ty: CompType) -> Option<CompType> {
+        match ty {
+            CompType::Prim(ty) => Some(CompType::Prim(self.resolve_type(ty)?)),
+
+            CompType::Array(array_type) => {
+                let element_type = self.resolve_comp_type(*array_type.element_type)?;
+
+                let start = match array_type.start {
+                    Some(expr) => Some(Box::new(self.resolve_expr(*expr)?)),
+                    None => None
+                };
+
+                let end = match array_type.end {
+                    Some(expr) => Some(Box::new(self.resolve_expr(*expr)?)),
+                    None => None
+                };
+                
+                Some(CompType::Array(ArrayType {
+                    element_type: Box::new(element_type),
+                    start,
+                    end,
+                }))
+            }
+
+            CompType::Unknown => Some(CompType::Unknown),
+            CompType::Error => Some(CompType::Error),
         }
     }
 
@@ -1210,7 +1239,8 @@ mod tests {
         // net TEST {
         //     input a: Bool;
         //     output b: Float;
-        //     init c: Int = 3;
+
+        //     init c = 3;
 
         //     d = REL(a, c);
 
@@ -1259,12 +1289,12 @@ mod tests {
                 },
                 Symbol {
                     name: "A".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
                     name: "B".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -1301,13 +1331,10 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Str {
-                            val: "c".to_string(),
-                            span: Span { line: 0, col: 0 },
-                        },
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Str {
+                        val: "c".to_string(),
+                        span: Span { line: 0, col: 0 },
+                    }),
                     val: Expr::Literal(Literal::Int(3)),
                 }),
                 NetItem::RelInst(RelInst {
@@ -1393,10 +1420,7 @@ mod tests {
                         },
                     }),
                     NetItem::Init(EntInit {
-                        param: EntParam {
-                            name: Ident::Symbol(7),
-                            param_type: CompType::Prim(Type::Int),
-                        },
+                        ent: EntRef::Whole(Ident::Symbol(7)),
                         val: Expr::Literal(Literal::Int(3)),
                     }),
                     NetItem::RelInst(RelInst {
@@ -1467,12 +1491,12 @@ mod tests {
                 },
                 Symbol {
                     name: "A".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
                     name: "B".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 },
                 },
                 Symbol {
@@ -1502,22 +1526,22 @@ mod tests {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
                     name: "b".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
                     name: "c".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
                     name: "d".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 0, col: 0 }
                 },
                 Symbol {
@@ -1821,6 +1845,90 @@ mod tests {
     }
 
     #[test]
+    fn bad_net_3() {
+        // net A {
+        //     input a: Bool;
+        //     output a: Bool; // multiple definitions
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "B".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "A".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true, // Dont care yet about directions
+                            },
+                        )]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "A".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![Scope {
+                symbols: HashMap::from([("B".to_string(), 0)]),
+            }],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let result = sem_analyzer.resolve_net(Net {
+            name: Ident::Str {
+                val: "A".to_string(),
+                span: Span { line: 0, col: 0 },
+            },
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Str {
+                            val: "a".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        param_type: CompType::Prim(Type::Bool),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Output(OutputEnt {
+                    param: EntParam {
+                        name: Ident::Str {
+                            val: "a".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        param_type: CompType::Prim(Type::Bool),
+                    },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(2),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(3),
+                            param_type: CompType::Prim(Type::Bool),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                ],
+            })
+        );
+
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
     fn ent_ref() {
         // ent[a:4][b+3]
         let mut diagnostics = Diagnostics::new();
@@ -2005,12 +2113,12 @@ net SECOND {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 14, col: 11 },
                 },
                 Symbol {
                     name: "q".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 15, col: 12 },
                 },
                 Symbol {
@@ -2038,12 +2146,12 @@ net SECOND {
                 },
                 Symbol {
                     name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 21, col: 11 },
                 },
                 Symbol {
                     name: "c".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    kind: SymbolKind::Ent(CompType::Unknown),
                     span: Span { line: 22, col: 12 },
                 },
             ]

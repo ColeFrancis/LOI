@@ -156,6 +156,17 @@ pub enum Diagnostic {
         op_span: Span,
     },
 
+    // when the depths of two entrefs don't match
+    IncompatibleDepths {
+        left_depth: usize,
+        right_depth: usize,
+        span: Span,
+    },
+
+    DerefNonArrayEnt {
+        span: Span,
+    },
+
     // For ent alias when neither side's types are known
     UnknownEntType { 
         name_l: String,
@@ -475,6 +486,18 @@ impl std::fmt::Display for Diagnostic {
                 )
             }
 
+            Diagnostic::IncompatibleDepths {
+                left_depth,
+                right_depth,
+                span,
+            } => {
+                write!(
+                    f,
+                    "Array depths dont match: {} and {}\nat line {}:{}",
+                    left_depth, right_depth, span.line, span.col
+                )
+            }
+
             Diagnostic::UnknownEntType { name_l, name_r, span } => {
                 write!(
                     f,
@@ -545,6 +568,16 @@ impl std::fmt::Display for Diagnostic {
                     f,
                     "Incompatible expression return type: {}. Expected type: {}\nat line {}:{}",
                     expr_type, return_type, rel_span.line, rel_span.col
+                )
+            }
+
+            Diagnostic::DerefNonArrayEnt {
+                span,
+            } => {
+                write!(
+                    f,
+                    "Attempted to dereference a non-array type.\nat line {}:{}",
+                    span.line, span.col
                 )
             }
 

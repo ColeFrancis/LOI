@@ -43,13 +43,14 @@ pub enum CompType {
     Prim(Type),
     Array(ArrayType),
     Unknown,
+    Error,
 }
 
 #[derive(PartialEq, Debug, Clone)]
 pub struct ArrayType {
     pub element_type: Box<CompType>,
-    pub start: Box<Expr>,
-    pub end: Box<Expr>,
+    pub start: Option<Box<Expr>>,
+    pub end: Option<Box<Expr>>,
 }
 
 impl std::fmt::Display for Type {
@@ -96,6 +97,7 @@ impl std::fmt::Display for CompType {
             CompType::Prim(ty) => write!(f, "{ty}"),
             CompType::Array(array_ty) => write!(f, "{array_ty}"),
             CompType::Unknown => write!(f, "Unknown"),
+            CompType::Error => write!(f, "Error"),
         }
     }
 }

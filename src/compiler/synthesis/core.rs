@@ -34,7 +34,7 @@ use crate::compiler::{
         ast::{Expr, Ident, Literal, Net, NetItem, Statement, EntRef},
         netlist::{EntId, Entity, Interface, Netlist, Relation},
         symbol::{Symbol, SymbolId, SymbolKind},
-        types::Type,
+        types::{Type, CompType},
     },
     sem_analyzer::SemAnalyzer,
 };
@@ -60,6 +60,16 @@ impl<'a> Synthesis<'a> {
         }
     }
 
+    // TODO: handle array types and remove temporary function:
+    fn extract_type_from_comp_type(ty: &CompType) -> Type {
+        match ty {
+            CompType::Prim(ty) => ty.clone(),
+            CompType::Array(array) => Self::extract_type_from_comp_type(&array.element_type),
+            CompType::Unknown => Type::Unknown,
+            CompType::Error => Type::Error,
+        }
+    }
+
     pub fn synthesize(mut self, top_net_idx: usize) -> (Netlist, Interface, Vec<Event>, HashMap<SymbolId, usize>) {
         let mut inputs = HashMap::<String, (EntId, Type)>::new();
         let mut outputs = HashMap::<EntId, (String, Type)>::new();
@@ -79,7 +89,10 @@ impl<'a> Synthesis<'a> {
                         unreachable!("should not be ident string");
                     };
 
-                    let ent_type = match input.param.param_type {
+                    // TODO: implement handling of array types
+                    let ty = Self::extract_type_from_comp_type(&input.param.param_type);
+
+                    let ent_type = match ty {
                         Type::Bool => Type::Bool,
                         Type::Impulse => Type::Impulse,
                         Type::Int => Type::Int,
@@ -104,7 +117,10 @@ impl<'a> Synthesis<'a> {
                         unreachable!("should not be ident string");
                     };
 
-                    let ent_type = match output.param.param_type {
+                    // TODO: Temp
+                    let ty = Self::extract_type_from_comp_type(&output.param.param_type);
+
+                    let ent_type = match ty {
                         Type::Bool => Type::Bool,
                         Type::Impulse => Type::Impulse,
                         Type::Int => Type::Int,
@@ -368,21 +384,21 @@ impl<'a> Synthesis<'a> {
                 let result_expr = SemAnalyzer::fold_expr_inner(init.val.clone(), false, self.symbols, &mut rng, self.diagnostics);
 
                 let folded_val = match result_expr {
-                    Expr::Literal(literal) => match (literal, &init.param.param_type) {
-                        (Literal::Bool(b), &Type::Bool) => b as u64,
-                        (Literal::Bool(b), &Type::Impulse) => match b {
+                    Expr::Literal(literal) => match (literal, Self::extract_type_from_comp_type(&init.param.param_type)) {
+                        (Literal::Bool(b), Type::Bool) => b as u64,
+                        (Literal::Bool(b), Type::Impulse) => match b {
                             true => 0,
                             false => u64::MAX, // typically 0 is chosen when an impulse needs to be set to a known false value but here we need to represent a true value at time 0
                         },
 
-                        (Literal::Int(i), &Type::Mod(n)) => (i % n) as u64,
-                        (Literal::Int(i), &Type::Int) => i as u64,
-                        (Literal::Int(i), &Type::Float) => (i as f64).to_bits(),
+                        (Literal::Int(i), Type::Mod(n)) => (i % n) as u64,
+                        (Literal::Int(i), Type::Int) => i as u64,
+                        (Literal::Int(i), Type::Float) => (i as f64).to_bits(),
 
-                        (Literal::Float(r), &Type::Float) => r.to_bits(),
-                        (Literal::Float(r), &Type::Complex) => (r as f32).to_bits() as u64,
+                        (Literal::Float(r), Type::Float) => r.to_bits(),
+                        (Literal::Float(r), Type::Complex) => (r as f32).to_bits() as u64,
 
-                        (Literal::Complex(a, b), &Type::Complex) => {
+                        (Literal::Complex(a, b), Type::Complex) => {
                             (a.to_bits() as u64) | ((b.to_bits() as u64) << 32)
                         }
 

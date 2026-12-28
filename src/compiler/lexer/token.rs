@@ -53,6 +53,7 @@ pub enum TokenKind {
 
     Input,  // input
     Output, // output
+    Entity, // entity
     Init,   // init
     Let,    // let
 
@@ -135,6 +136,7 @@ impl std::fmt::Display for TokenKind {
 
             TokenKind::Input => write!(f, "\"input\""),
             TokenKind::Output => write!(f, "\"output\""),
+            TokenKind::Entity => write!(f, "\"entity\""),
             TokenKind::Init => write!(f, "\"init\""),
             TokenKind::Let => write!(f, "\"let\""),
 

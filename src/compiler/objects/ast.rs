@@ -272,6 +272,7 @@ pub enum NetItem {
     Stmt(Statement),
     Input(InputEnt),
     Output(OutputEnt),
+    Ent(Entity),
     Init(EntInit),
     Alias(EntAlias),
     RelInst(RelInst),
@@ -292,10 +293,39 @@ pub struct OutputEnt {
 }
 
 #[derive(PartialEq, Debug)]
-pub struct EntInit {
+pub struct Entity {
     pub param: EntParam,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct EntInit {
+    pub ent: EntRef,
     pub val: Expr,
     // span not needed
+}
+
+#[derive(PartialEq, Debug)]
+pub struct EntAlias {
+    pub left: EntRef,
+    pub right: EntRef,
+    pub span: Span,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct RelInst {
+    pub asignee: EntRef,
+    pub rel: Ident,
+    pub args: Vec<EntRef>,
+    pub delay: Expr,
+    pub span: Span,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct NetInst {
+    pub net: Ident,
+    pub reassigns: Vec<Reassign>,
+    pub connections: Vec<Connection>,
+    pub span: Span,
 }
 
 #[derive(PartialEq, Debug)]
@@ -323,30 +353,6 @@ pub struct EntArraySlice {
 pub struct EntArrayElement {
     pub name: Box<EntRef>,
     pub element: Expr,
-}
-
-#[derive(PartialEq, Debug)]
-pub struct EntAlias {
-    pub left: EntRef,
-    pub right: EntRef,
-    pub span: Span,
-}
-
-#[derive(PartialEq, Debug)]
-pub struct RelInst {
-    pub asignee: EntRef,
-    pub rel: Ident,
-    pub args: Vec<EntRef>,
-    pub delay: Expr,
-    pub span: Span,
-}
-
-#[derive(PartialEq, Debug)]
-pub struct NetInst {
-    pub net: Ident,
-    pub reassigns: Vec<Reassign>,
-    pub connections: Vec<Connection>,
-    pub span: Span,
 }
 
 #[derive(PartialEq, Debug)]

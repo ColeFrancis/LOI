@@ -27,7 +27,7 @@ use super::sync::SyncRule;
 use crate::compiler::{
     error_handling::diagnostics::{Diagnostic, Expected},
     lexer::token::TokenKind,
-    objects::ast::*,
+    objects::{ast::*, types::{CompType, ArrayType}},
 };
 
 impl<'a> Parser<'a> {
@@ -90,6 +90,18 @@ impl<'a> Parser<'a> {
                 Some(item)
             }
 
+            TokenKind::Entity => {
+                self.next();
+
+                let item = NetItem::Ent(Entity {
+                    param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
+                });
+
+                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+
+                Some(item)
+            }
+
             TokenKind::Init => {
                 self.next();
                 Some(NetItem::Init(self.parse_init_ent()?))
@@ -135,7 +147,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_init_ent(&mut self) -> Option<EntInit> {
-        let param = self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?;
+        let ent = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
 
         self.expect(TokenKind::Equals, &SyncRule::NetItem { depth: 0 })?;
 
@@ -146,7 +158,7 @@ impl<'a> Parser<'a> {
 
         self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
 
-        Some(EntInit { param, val })
+        Some(EntInit { ent, val })
     }
 
     fn parse_ent_alias(&mut self) -> Option<EntAlias> {
@@ -290,8 +302,8 @@ impl<'a> Parser<'a> {
 
             ty = CompType::Array(ArrayType {
                 element_type: Box::new(ty),
-                start: Box::new(start),
-                end: Box::new(end),
+                start: Some(Box::new(start)),
+                end: Some(Box::new(end)),
             });
         }
 
@@ -403,22 +415,22 @@ mod tests {
             Some(CompType::Array(ArrayType {
                 element_type: Box::new(CompType::Array(ArrayType {
                     element_type: Box::new(CompType::Prim(Type::Int)),
-                    start: Box::new(Expr::Unary(UnaryExpr {
+                    start: Some(Box::new(Expr::Unary(UnaryExpr {
                         expr: Box::new(Expr::Literal(Literal::Int(1))),
                         op: UnaryOp::Neg,
                         op_span: Span{line: 0, col: 0},
                         expr_type: Type::Unknown,
-                    })),
-                    end: Box::new(Expr::Literal(Literal::Int(7))),
+                    }))),
+                    end: Some(Box::new(Expr::Literal(Literal::Int(7)))),
                 })),
-                start: Box::new(Expr::Literal(Literal::Int(1))),
-                end: Box::new(Expr::Binary(BinaryExpr {
+                start: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                end: Some(Box::new(Expr::Binary(BinaryExpr {
                     left: Box::new(Expr::Literal(Literal::Int(1))),
                     right: Box::new(Expr::Literal(Literal::Int(1))),
                     op: BinaryOp::Add,
                     op_span: Span {line: 0, col: 0},
                     expr_type: Type::Unknown,
-                })),
+                }))),
             }))
         );
     }
@@ -432,7 +444,7 @@ mod tests {
         //     output sum: Bool;
         //     output cout: Bool;
 
-        //     input cin: Bool = false;
+        //     input cin = false;
 
         //     HALF_ADD {
         //         n = 1+2,
@@ -482,8 +494,6 @@ mod tests {
             Semicolon,
             Init,
             Ident("cin".to_string()),
-            Colon,
-            Bool,
             Equals,
             BoolLiteral(false),
             Semicolon,
@@ -574,9 +584,9 @@ mod tests {
                         param: EntParam {
                             name: build_ident_str("a"),
                             param_type: CompType::Array(ArrayType {
-                                element_type: Box::new(CompType::Prim(Type::Int)),
-                                start: Box::new(Expr::Literal(Literal::Int(1))),
-                                end: Box::new(Expr::Literal(Literal::Int(2))),
+                                element_type: Box::new(CompType::Prim(Type::Bool)),
+                                start: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                                end: Some(Box::new(Expr::Literal(Literal::Int(2)))),
                             }),
                         },
                         span: Span { line: 0, col: 0 },
@@ -601,10 +611,7 @@ mod tests {
                         },
                     }),
                     NetItem::Init(EntInit {
-                        param: EntParam {
-                            name: build_ident_str("cin"),
-                            param_type: CompType::Prim(Type::Bool),
-                        },
+                        ent: EntRef::Whole(build_ident_str("cin")),
                         val: Expr::Literal(Literal::Bool(false)),
                     }),
                     NetItem::NetInst(NetInst {

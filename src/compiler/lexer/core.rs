@@ -267,6 +267,7 @@ impl<'a> Lexer<'a> {
             "sample" => TokenKind::Sample,
             "input" => TokenKind::Input,
             "output" => TokenKind::Output,
+            "entity" => TokenKind::Entity,
             "init" => TokenKind::Init,
             "let" => TokenKind::Let,
             "Bool" => TokenKind::Bool,
@@ -505,7 +506,7 @@ mod test {
         let tokens = Lexer::new(
             "
             ent_t rel_t net cases sample 
-            input output init let
+            input output entity init let
             Bool Impulse Int Float Mod
             apple true 10 1.0
             uniform normal
@@ -534,6 +535,7 @@ mod test {
                 Sample,
                 Input,
                 Output,
+                Entity,
                 Init,
                 Let,
                 Bool,

@@ -30,7 +30,7 @@ use crate::compiler::{
     objects::{
         ast::*,
         symbol::{SymbolId, SymbolKind},
-        types::Type,
+        types::{Type, CompType, ArrayType},
     },
 };
 
@@ -143,13 +143,10 @@ impl<'a> SemAnalyzer<'a> {
                     return None; // Not reachable
                 };
 
-                let (symbol_type, span) = self.get_ent_type(id)?;
-
-                let new_type =
-                    self.compare_ent_types(symbol_type, input_ent.param.param_type.clone(), &span)?;
+                // TODO: Check the type of array bounds  and test
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
-                    *ty = new_type;
+                    *ty = input_ent.param.param_type.clone();
                 }
 
                 Some(NetItem::Input(input_ent))
@@ -160,48 +157,70 @@ impl<'a> SemAnalyzer<'a> {
                     return None; // Not reachable
                 };
 
-                let (symbol_type, span) = self.get_ent_type(id)?;
-
-                let new_type =
-                    self.compare_ent_types(symbol_type, output_ent.param.param_type.clone(), &span)?;
+                // TODO: Check the type of array bounds and test
 
                 if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
-                    *ty = new_type;
+                    *ty = output_ent.param.param_type.clone();
                 }
 
                 Some(NetItem::Output(output_ent))
             }
 
-            NetItem::Init(mut ent_init) => {
-                let Ident::Symbol(id) = ent_init.param.name else {
+            NetItem::Ent(entity) => {
+                let Ident::Symbol(id) = entity.param.name else {
                     return None; // Not reachable
                 };
 
-                let (symbol_type, span) = self.get_ent_type(id)?;
+                // TODO: Check the type of array bounds and test
 
-                let new_type =
-                    self.compare_ent_types(symbol_type, ent_init.param.param_type.clone(), &span)?;
+                if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
+                    *ty = entity.param.param_type.clone();
+                }
+
+                Some(NetItem::Ent(entity))
+            }
+
+            NetItem::Init(mut ent_init) => {
+                ent_init.ent = self.check_ent_ref_expr_type(ent_init.ent, Span{line: 0, col: 0})?;
+
+                let (id, ent_ref_depth) = self.extract_ent_ref_symbol_and_depth(&ent_init.ent)?;
+
+                let (ent_type, ent_type_depth) = self.get_type_and_depth_from_id(id)?;
+
+                // TODO: Get span working here
+                self.resolve_depth(ent_type_depth, ent_ref_depth, Span{line: 0, col: 0})?;
 
                 ent_init.val = self.add_types_expr(ent_init.val)?;
                 let expr_type = self.get_expr_type(&ent_init.val);
 
-                let new_type = self.verify_return_type(&new_type, &expr_type, &span)?;
-
-                if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
-                    *ty = new_type;
+                if ent_type == Type::Unknown {
+                    if let SymbolKind::Ent(ty) = &mut self.symbols[id].kind {
+                        *ty = CompType::Prim(expr_type);
+                    }
+                } else {
+                    // TODO: Get Span working here
+                    self.verify_return_type(&ent_type, &expr_type, &Span{line: 0, col: 0})?;
                 }
 
                 Some(NetItem::Init(ent_init))
             }
 
             // Rule: One of the entities must already have a known type?
-            NetItem::Alias(ent_alias) => {
-                let id_l = self.get_ent_ref_symbol(&ent_alias.left)?;
-                let id_r = self.get_ent_ref_symbol(&ent_alias.right)?;
+            NetItem::Alias(mut ent_alias) => {
+                ent_alias.left = self.check_ent_ref_expr_type(ent_alias.left, Span{line: 0, col: 0})?;
+                ent_alias.right = self.check_ent_ref_expr_type(ent_alias.right, Span{line: 0, col: 0})?;
 
-                let (type_l, _) = self.get_ent_type(id_l)?;
-                let (type_r, _) = self.get_ent_type(id_r)?;
+                let (id_l, ent_ref_depth_l) = self.extract_ent_ref_symbol_and_depth(&ent_alias.left)?;
+                let (id_r, ent_ref_depth_r) = self.extract_ent_ref_symbol_and_depth(&ent_alias.right)?;
 
+                let (type_l, ent_type_depth_l) = self.get_type_and_depth_from_id(id_l)?;
+                let (type_r, ent_type_depth_r) = self.get_type_and_depth_from_id(id_r)?;
+
+                // TODO: Get span working
+                let relative_depth_l = self.resolve_depth(ent_type_depth_l, ent_ref_depth_l, Span{line: 0, col: 0})?;
+                let relative_depth_r = self.resolve_depth(ent_type_depth_r, ent_ref_depth_r, Span{line: 0, col: 0})?;
+
+                // TODO: test depths in cases where one is unknown. For example: unknown_type[4] := known_type[2][1]
                 match (type_l, type_r) {
                     (Type::Unknown, Type::Unknown) => {
                         self.diagnostics.error(Diagnostic::UnknownEntType {
@@ -215,12 +234,12 @@ impl<'a> SemAnalyzer<'a> {
 
                     (Type::Unknown, type_r) => {
                         if let SymbolKind::Ent(ty) = &mut self.symbols[id_l].kind {
-                            *ty = type_r;
+                            *ty = Self::add_array_depth(CompType::Prim(type_r), relative_depth_r + ent_ref_depth_l);
                         }
                     }
                     (type_l, Type::Unknown) => {
                         if let SymbolKind::Ent(ty) = &mut self.symbols[id_r].kind {
-                            *ty = type_l;
+                            *ty = Self::add_array_depth(CompType::Prim(type_l), relative_depth_l + ent_type_depth_r);
                         }
                     }
 
@@ -231,9 +250,19 @@ impl<'a> SemAnalyzer<'a> {
                                 right: type_r,
                                 op_span: ent_alias.span,
                             });
+
+                            return None;
                         }
 
-                        return None;
+                        if relative_depth_l != relative_depth_r {
+                            self.diagnostics.error(Diagnostic::IncompatibleDepths {
+                                left_depth: relative_depth_l,
+                                right_depth: relative_depth_r,
+                                span: ent_alias.span,
+                            });
+
+                            return None;
+                        }
                     }
                 }
 
@@ -277,37 +306,70 @@ impl<'a> SemAnalyzer<'a> {
                     return None;
                 }
 
-                for (arg, expected_type) in rel_inst.args.iter().zip(input_types) {
-                    let arg_id = self.get_ent_ref_symbol(arg)?;
+                for (arg, expected_type) in rel_inst.args.iter_mut().zip(input_types) {
+                    *arg = self.check_ent_ref_expr_type(std::mem::replace(arg, EntRef::Error), Span{line: 0, col: 0})?;
 
-                    let (actual_type, span) = self.get_ent_type(arg_id)?;
+                    let (arg_id, arg_ref_depth) = self.extract_ent_ref_symbol_and_depth(arg)?;
 
-                    let Some(new_type) = self.compare_ent_types(actual_type, expected_type, &span)
-                    else {
+                    let (actual_type, arg_type_depth) = self.get_type_and_depth_from_id(arg_id)?;
+                    
+                    let relative_depth = self.resolve_depth(arg_type_depth, arg_ref_depth, Span{line: 0, col: 0})?;
+
+                    // relations can only accept scalars
+                    if relative_depth != 0 {
+                        self.diagnostics.error(Diagnostic::IncompatibleDepths {
+                            left_depth: 0,
+                            right_depth: relative_depth,
+                            span: Span{line: 0, col: 0},
+                        });
+
                         return None;
-                    };
+                    }
 
-                    // if ent is first declared here, its type will be Unknown and it needs to be set based on the rel_t
-                    if let SymbolKind::Ent(ty) = &mut self.symbols[arg_id].kind {
-                        *ty = new_type;
+                    let type_unknown = actual_type == Type::Unknown;
+                    let new_type = self.compare_ent_types(actual_type, expected_type, &Span{line: 0, col: 0})?;
+
+                    if type_unknown {
+                        if let SymbolKind::Ent(ty) = &mut self.symbols[arg_id].kind {
+                            *ty = Self::add_array_depth(CompType::Prim(new_type), arg_ref_depth);
+                        }
                     }
                 }
 
-                let asignee_id = self.get_ent_ref_symbol(&rel_inst.asignee)?;
+                rel_inst.asignee = self.check_ent_ref_expr_type(rel_inst.asignee, Span{line: 0, col: 0})?;
                 
-                let (asignee_type, span) = self.get_ent_type(asignee_id)?;
+                let (asignee_id, asignee_ref_depth) = self.extract_ent_ref_symbol_and_depth(&rel_inst.asignee)?;
 
-                let new_type = self.compare_ent_types(asignee_type, return_type, &span)?;
+                // let (asignee_type, span) = self.get_ent_type_from_id(asignee_id)?;
+                let (asignee_type, asignee_type_depth) = self.get_type_and_depth_from_id(asignee_id)?;
+
+                let asignee_relative_depth = self.resolve_depth(asignee_type_depth, asignee_ref_depth, Span{line: 0, col: 0})?;
+
+                // relations can only output scalars
+                if asignee_relative_depth != 0 {
+                    self.diagnostics.error(Diagnostic::IncompatibleDepths {
+                        left_depth: 0,
+                        right_depth: asignee_relative_depth,
+                        span: rel_inst.span,
+                    });
+
+                    return None;
+                }
+
+                let type_unknown = asignee_type == Type::Unknown;
+                let new_type = self.compare_ent_types(asignee_type, return_type, &Span{line: 0, col: 0})?;
+                
+                // if ent is first declared here, its type will be Unknown and it needs to be set based on the rel_t
+                if type_unknown {
+                    if let SymbolKind::Ent(ty) = &mut self.symbols[asignee_id].kind {
+                        *ty = Self::add_array_depth(CompType::Prim(new_type), asignee_ref_depth);
+                    }
+                }
 
                 rel_inst.delay = self.add_types_expr(rel_inst.delay)?;
                 let delay_type = self.get_expr_type(&rel_inst.delay);
 
                 self.verify_return_type(&Type::Int, &delay_type, &rel_inst.span)?;
-
-                // if ent is first declared here, its type will be Unknown and it needs to be set based on the rel_t
-                if let SymbolKind::Ent(ty) = &mut self.symbols[asignee_id].kind {
-                    *ty = new_type;
-                }
 
                 Some(NetItem::RelInst(rel_inst))
             }
@@ -355,7 +417,7 @@ impl<'a> SemAnalyzer<'a> {
                     let owned_ent_ref = std::mem::replace(&mut connection.ent, EntRef::Error);
                     connection.ent = self.check_ent_ref_expr_type(owned_ent_ref, connection.span.clone())?;
 
-                    let connection_ent_id = self.get_ent_ref_symbol(&connection.ent)?;
+                    let (connection_ent_id, connection_ent_ref_depth)  = self.extract_ent_ref_symbol_and_depth(&connection.ent)?;
 
                     let (connection_port_name, connection_port_span) = match connection.port {
                         Ident::Symbol(id) => (&self.symbols[id].name, &self.symbols[id].span),
@@ -363,19 +425,22 @@ impl<'a> SemAnalyzer<'a> {
                     };
                     match ports.get(connection_port_name) {
                         Some(inst_port) => {
-                            let (inst_port_type, inst_port_span) =
-                                self.get_ent_type(inst_port.symbol)?;
+                            // let (inst_port_type, inst_port_span) =
+                            //     self.get_ent_type_from_id(inst_port.symbol)?;
+                            let (inst_port_type, inst_port_type_depth) = self.get_type_and_depth_from_id(inst_port.symbol)?;
 
-                            let (connection_ent_type, _connection_ent_span) =
-                                self.get_ent_type(connection_ent_id)?;
+                            // let (connection_ent_type, _connection_ent_span) =
+                            //     self.get_ent_type_from_id(connection_ent_id)?;
+                            let (connection_ent_type, connection_ent_type_depth) = self.get_type_and_depth_from_id(connection_ent_id)?;
+
+                            let connection_ent_relative_depth = self.resolve_depth(connection_ent_type_depth, connection_ent_ref_depth, Span{line: 0, col: 0})?;
 
                             // if an ent is first declared as a connection, we need to set its type here
                             if connection_ent_type == Type::Unknown {
-                                if let SymbolKind::Ent(ty) =
-                                    &mut self.symbols[connection_ent_id].kind
-                                {
-                                    *ty = inst_port_type;
+                                if let SymbolKind::Ent(ty) = &mut self.symbols[connection_ent_id].kind {
+                                    *ty = Self::add_array_depth(CompType::Prim(inst_port_type), inst_port_type_depth + connection_ent_ref_depth);
                                 }
+
                             } else if inst_port_type != connection_ent_type {
                                 // If either are type error, return early to not report extra errors for the same problem
                                 if inst_port_type == Type::Error
@@ -387,7 +452,16 @@ impl<'a> SemAnalyzer<'a> {
                                 self.diagnostics.error(Diagnostic::MismatchedEntType {
                                     expected: connection_ent_type,
                                     found: inst_port_type,
-                                    span: inst_port_span,
+                                    span: Span{line: 0, col: 0} //inst_port_span,
+                                });
+
+                                return None;
+
+                            } else if inst_port_type_depth != connection_ent_relative_depth {
+                                self.diagnostics.error(Diagnostic::IncompatibleDepths {
+                                    left_depth: inst_port_type_depth,
+                                    right_depth: connection_ent_relative_depth,
+                                    span: Span{line: 0, col: 0} //inst_port_span,
                                 });
 
                                 return None;
@@ -470,6 +544,7 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
+    // TODO: Check with in ent_alias, rel_inst, or net_inst
     fn check_ent_ref_expr_type(&mut self, ent_ref: EntRef, span: Span) -> Option<EntRef> {
         match ent_ref {
             EntRef::Whole(whole) => Some(EntRef::Whole(whole)),
@@ -502,27 +577,60 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
-    fn get_ent_ref_symbol(&self, ent_ref: &EntRef) -> Option<usize> {
+    fn extract_ent_ref_symbol_and_depth(&self, ent_ref: &EntRef) -> Option<(usize, usize)> {
         match ent_ref {
-            EntRef::Whole(Ident::Symbol(id)) => Some(*id),
-            EntRef::Slice(slice) => self.get_ent_ref_symbol(&slice.name),
-            EntRef::Element(element) => self.get_ent_ref_symbol(&element.name),
+            EntRef::Whole(Ident::Symbol(id)) => Some((*id, 0)),
+            EntRef::Slice(slice) => self.extract_ent_ref_symbol_and_depth(&slice.name),
+            EntRef::Element(element) => {
+                let (id, depth) = self.extract_ent_ref_symbol_and_depth(&element.name)?;
+
+                Some((id, depth + 1))
+            } 
+
             _ => None,
         }
     }
 
-    fn get_ent_type(&self, id: SymbolId) -> Option<(Type, Span)> {
+    fn get_type_and_depth_from_id(&self, id: usize) -> Option<(Type, usize)> {
         match &self.symbols[id].kind {
-            SymbolKind::Ent(ty) => Some((Self::extract_type_from_comp_type(ty), self.symbols[id].span.clone())),
+            SymbolKind::Ent(comp_type) => Some(Self::extract_type_and_depth(comp_type)),
             _ => None,
         }
     }
 
-    fn extract_type_from_comp_type(ty: &CompType) -> Type {
+    fn extract_type_and_depth(ty: &CompType) -> (Type, usize) {
         match ty {
-            CompType::Prim(ty) => ty.clone(),
-            CompType::Array(array) => Self::extract_type_from_comp_type(&array.element_type),
+            CompType::Prim(ty) => (ty.clone(), 0),
+            CompType::Array(array) => {
+                let (ty, depth) = Self::extract_type_and_depth(&array.element_type);
+                (ty, depth + 1)
+            }
+            CompType::Unknown => (Type::Unknown, 0),
+            CompType::Error => (Type::Error, 0),
         }
+    }
+
+    fn resolve_depth(&mut self, type_depth: usize, ref_depth: usize, span: Span) -> Option<usize> {
+        type_depth.checked_sub(ref_depth).or_else( || {
+            self.diagnostics.error(Diagnostic::DerefNonArrayEnt {
+                span,
+            });
+            None
+        })
+    }
+
+    fn add_array_depth(ty: CompType, depth: usize) -> CompType {
+        let mut result = ty;
+
+        for _ in 0..depth {
+            result = CompType::Array(ArrayType {
+                element_type: Box::new(result),
+                start: None,
+                end: None,
+            });
+        }
+
+        result
     }
 
     fn compare_ent_types(
@@ -979,10 +1087,7 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Bool),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(1)),
                     val: Expr::Literal(Literal::Bool(true)),
                 }),
             ],
@@ -1001,10 +1106,7 @@ mod tests {
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Init(EntInit {
-                        param: EntParam {
-                            name: Ident::Symbol(1),
-                            param_type: CompType::Prim(Type::Bool),
-                        },
+                        ent: EntRef::Whole(Ident::Symbol(1)),
                         val: Expr::Literal(Literal::Bool(true)),
                     }),
                 ],
@@ -1041,7 +1143,7 @@ mod tests {
     fn check_net_2() {
         // net TEST {
         //     input a: Bool;
-        //     init a: Bool = 1; // Incorrect type
+        //     init a = 1; // Different type
         // }
         let mut diagnostics = Diagnostics::new();
         let mut sem_analyzer = SemAnalyzer {
@@ -1083,10 +1185,7 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Bool),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(1)),
                     val: Expr::Literal(Literal::Int(1)),
                 }),
             ],
@@ -1137,104 +1236,6 @@ mod tests {
 
     #[test]
     fn check_net_3() {
-        // net TEST {
-        //     input a: Bool;
-        //     init a: Int = 1; // Different type
-        // }
-        let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
-            ast: Program { seed: None, items: Vec::new() },
-            symbols: vec![
-                Symbol {
-                    name: "TEST".to_string(),
-                    kind: SymbolKind::Net {
-                        ports: HashMap::from([(
-                            "a".to_string(),
-                            NetPort {
-                                symbol: 1,
-                                input: true,
-                            },
-                        )]),
-                        params: HashMap::new(),
-                    },
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
-                    span: Span { line: 0, col: 0 },
-                },
-            ],
-            scopes: vec![],
-
-            diagnostics: &mut diagnostics,
-        };
-
-        let result = sem_analyzer.check_net(Net {
-            name: Ident::Symbol(0),
-            items: vec![
-                NetItem::Input(InputEnt {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Bool),
-                    },
-                    span: Span { line: 0, col: 0 },
-                }),
-                NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Int),
-                    },
-                    val: Expr::Literal(Literal::Int(1)),
-                }),
-            ],
-        });
-
-        assert_eq!(
-            result,
-            Some(Net {
-                name: Ident::Symbol(0),
-                items: vec![
-                    NetItem::Input(InputEnt {
-                        param: EntParam {
-                            name: Ident::Symbol(1),
-                            param_type: CompType::Prim(Type::Bool),
-                        },
-                        span: Span { line: 0, col: 0 },
-                    }),
-                    NetItem::Error,
-                ],
-            })
-        );
-        assert_eq!(
-            sem_analyzer.symbols,
-            vec![
-                Symbol {
-                    name: "TEST".to_string(),
-                    kind: SymbolKind::Net {
-                        ports: HashMap::from([(
-                            "a".to_string(),
-                            NetPort {
-                                symbol: 1,
-                                input: true,
-                            }
-                        ),]),
-                        params: HashMap::new(),
-                    },
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Bool)),
-                    span: Span { line: 0, col: 0 },
-                },
-            ]
-        );
-        assert_eq!(diagnostics.num_errors(), 1);
-    }
-
-    #[test]
-    fn check_net_4() {
         // net TEST {
         //     input a: Float;
         //     input b: COIN;
@@ -1481,7 +1482,7 @@ mod tests {
     }
 
     #[test]
-    fn check_net_5() {
+    fn check_net_4() {
         // net TEST {
         //     input a: Float;
         //     input b: COIN;
@@ -1644,7 +1645,7 @@ mod tests {
     }
 
     #[test]
-    fn check_net_6() {
+    fn check_net_5() {
         // net TEST {
         //     input a: Float;
         //     input b: COIN;
@@ -1802,6 +1803,97 @@ mod tests {
             })
         );
         assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn check_net_16() {
+        // net TEST {
+        //     input a: Bool;
+        //
+        //     a := b;
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            },
+                        )]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![],
+
+            diagnostics: &mut diagnostics,
+        };
+
+        let _result = sem_analyzer.check_net(Net {
+            name: Ident::Symbol(0),
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Symbol(1),
+                        param_type: CompType::Prim(Type::Bool),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Alias(EntAlias {
+                    left: EntRef::Whole(Ident::Symbol(1)),
+                    right: EntRef::Whole(Ident::Symbol(2)),
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
+
+        assert_eq!(
+            sem_analyzer.symbols,
+            vec![
+                Symbol {
+                    name: "TEST".to_string(),
+                    kind: SymbolKind::Net {
+                        ports: HashMap::from([(
+                            "a".to_string(),
+                            NetPort {
+                                symbol: 1,
+                                input: true,
+                            }
+                        ),]),
+                        params: HashMap::new(),
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "a".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Bool)),
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "b".to_string(),
+                    kind: SymbolKind::Ent(CompType::Prim(Type::Bool)),
+                    span: Span { line: 0, col: 0 },
+                },
+            ]
+        );
+        assert_eq!(diagnostics.num_errors(), 0);
     }
 
     #[test]
@@ -2578,10 +2670,7 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Float),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(1)),
                     val: Expr::Unary(UnaryExpr {
                         expr: Box::new(Expr::Literal(Literal::Int(1))),
                         op: UnaryOp::Neg,
@@ -2605,10 +2694,7 @@ mod tests {
                         span: Span { line: 0, col: 0 },
                     }),
                     NetItem::Init(EntInit {
-                        param: EntParam {
-                            name: Ident::Symbol(1),
-                            param_type: CompType::Prim(Type::Float),
-                        },
+                        ent: EntRef::Whole(Ident::Symbol(1)),
                         val: Expr::Unary(UnaryExpr {
                             expr: Box::new(Expr::Literal(Literal::Int(1))),
                             op: UnaryOp::Neg,
@@ -2817,97 +2903,6 @@ mod tests {
     #[test]
     fn check_net_12() {
         // net TEST {
-        //     input a: Bool;
-        //
-        //     a := b;
-        // }
-        let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
-            ast: Program { seed: None, items: Vec::new() },
-            symbols: vec![
-                Symbol {
-                    name: "TEST".to_string(),
-                    kind: SymbolKind::Net {
-                        ports: HashMap::from([(
-                            "a".to_string(),
-                            NetPort {
-                                symbol: 1,
-                                input: true,
-                            },
-                        )]),
-                        params: HashMap::new(),
-                    },
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "b".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
-                    span: Span { line: 0, col: 0 },
-                },
-            ],
-            scopes: vec![],
-
-            diagnostics: &mut diagnostics,
-        };
-
-        let _result = sem_analyzer.check_net(Net {
-            name: Ident::Symbol(0),
-            items: vec![
-                NetItem::Input(InputEnt {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Bool),
-                    },
-                    span: Span { line: 0, col: 0 },
-                }),
-                NetItem::Alias(EntAlias {
-                    left: EntRef::Whole(Ident::Symbol(1)),
-                    right: EntRef::Whole(Ident::Symbol(2)),
-                    span: Span { line: 0, col: 0 },
-                }),
-            ],
-        });
-
-        assert_eq!(
-            sem_analyzer.symbols,
-            vec![
-                Symbol {
-                    name: "TEST".to_string(),
-                    kind: SymbolKind::Net {
-                        ports: HashMap::from([(
-                            "a".to_string(),
-                            NetPort {
-                                symbol: 1,
-                                input: true,
-                            }
-                        ),]),
-                        params: HashMap::new(),
-                    },
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "a".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Bool)),
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "b".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Bool)),
-                    span: Span { line: 0, col: 0 },
-                },
-            ]
-        );
-        assert_eq!(diagnostics.num_errors(), 0);
-    }
-
-    #[test]
-    fn check_net_13() {
-        // net TEST {
         //     a := b; // neither a nor b type known
         // }
         let mut diagnostics = Diagnostics::new();
@@ -2993,7 +2988,7 @@ mod tests {
     }
 
     #[test]
-    fn check_net_14() {
+    fn check_net_13() {
         // net TEST {
         //     ADD {
         //         n = 1,  // N var in ADD is boolean
@@ -3063,7 +3058,7 @@ mod tests {
     }
 
     #[test]
-    fn check_net_15() {
+    fn check_net_14() {
         // net TEST {
         //     ADD {
         //         n = false,  // N var in ADD is boolean

@@ -22,6 +22,7 @@ There are several reserved keywords in the LOI language that may not be used as 
 - "sample"
 - "input"
 - "output"
+- "entity"
 - "init"
 - "let"
 - "Bool"
@@ -421,7 +422,7 @@ input <entity name> : <entity type> ;
 
 ### Outputs
 
-Output net items allow you to assign an entity as an output of a network. This means that the values of said entity can be read from outside of the network, like in simulation. An entity can simultaneously be an input and an output. They are declared as follows:
+Output net items allow you to assign an entity as an output of a network. This means that the values of said entity can be read from outside of the network, like in simulation. For compiler reasons, an entity cannot simultaneously be an input and an output. Hwoever, through aliases an input and output can be connected together to be treated effectively as the same entity. Output entities are declared as follows:
 
 ```
 output <entity name> : <entity type> ;
@@ -434,27 +435,45 @@ input <entity name> : <entity type> ;
 output <entity name> : <entity type> ;
 ```
 
+### Entity
+
+The last way to define an entity is the entity net item:
+
+```
+entity <entity name> : <entity type> ;
+```
+
+Like with inputs and outputs, an entity declared in this way cannot have been previously declared as an input or output.
+
+Not all entities in a net have to be explicitly declared with input, output, or entity keywords. When implicitly declared, the entity type will be assumed to be the simplest possible type.
+
 ### Inits
 
 Inits allow you to assign an initial value to an entity, before it is ever driven by another entity. This is especially useful when entities form part of a feedback loop. See Relation instantiations for details how relations are evaluated when its input entities' values are unknown. Inits are defined as follows:
 
 ```
-init <entity name> : <entity type> = <expression> ;
+init <entity name> = <expression> ;
 ```
 
 The expression value is evaluated for each instantiation of a network (see Network instantiations). This means if an init uses a sample expression, the assigned value could be different for different instantiations of that network.
 
-For example, one would define an entity as an output and give it an initial value as follows:
+For example, one would declare an entity as a float and give it an initial value as follows:
 
 ```
-output ent_a : Float;
+entity ent_a : Float;
 
-init ent_a : Float = 1.0;
+init ent_a = 1.0;
+```
+
+Or, you could let the compiler infer the type of ent_a:
+
+```
+init ent_a = 1.0;
 ```
 
 ### Aliases
 
-Aliases allow you to use different names for the same underlying entity. This is accomplished by "assigning" multiple ents to eachother as follows:
+Aliases allow you to effectively use different names for the same underlying entity. This is accomplished by "assigning" multiple ents to eachother as follows:
 
 ```
 <first ent> := <second ent>;

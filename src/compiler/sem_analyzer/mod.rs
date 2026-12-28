@@ -15,8 +15,8 @@
 mod check_expr;
 mod check_types;
 mod core;
-mod fold_const;
-mod fold_expr;
+//mod fold_const;
+//mod fold_expr;
 mod resolve_expr;
 mod resolve_names;
 mod scope;

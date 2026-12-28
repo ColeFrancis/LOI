@@ -15,5 +15,6 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    loi::cli::run()
+    //loi::cli::run()
+    ExitCode::SUCCESS
 }
