@@ -19,6 +19,7 @@
 //! Invariants
 //!
 //! - All global let statements must be folded. Under normal compilation, assuming proper name resolution, it is impossible to have an unfolded global let statement.
+//! - Nets are not folded here but in the synthesis state because of the possibility of variable reassignments.
 //!
 //! Author: Cole Francis
 
@@ -55,7 +56,8 @@ impl<'a> SemAnalyzer<'a> {
                 None
             }
             Item::Rel(rel_type) => Some(Item::Rel(self.fold_rel(rel_type))),
-            Item::Net(net) => Some(Item::Net(self.fold_net(net))),
+            //Item::Net(net) => Some(Item::Net(self.fold_net(net))),
+            Item::Net(net) => Some(Item::Net(net)),
 
             _ => None,
         }
@@ -156,27 +158,12 @@ impl<'a> SemAnalyzer<'a> {
                 }
 
                 NetItem::Init(ent_init) => {
-                    let Ident::Symbol(ent_id) = ent_init.param.name else {
-                        unreachable!("names should be resolved");
-                    };
+                    let owned_ent = std::mem::replace(&mut ent_init.ent, EntRef::Error);
 
-                    let owned_type = match &mut self.symbols[ent_id].kind {
-                        SymbolKind::Ent(ent_type) => {
-                            std::mem::replace(ent_type, CompType::Unknown)
-                        }
-                        _ => unreachable!("Should be ent symbol"),
-                    };
-
-                    let folded_type = self.fold_comp_type(owned_type);
-
-                    match &mut self.symbols[ent_id].kind {
-                        SymbolKind::Ent(ent_type) => *ent_type = folded_type,
-                        _ => unreachable!("Should be ent symbol"),
-                    }
+                    ent_init.ent = self.fold_ent_ref(owned_ent, true);
 
                     let owned_expr = std::mem::replace(&mut ent_init.val, Expr::Error);
 
-                    // Do not fold samples as these are evaluated upon the instantiation of a net
                     ent_init.val = self.fold_expr(owned_expr, true);
                 }
 
@@ -229,11 +216,13 @@ impl<'a> SemAnalyzer<'a> {
                     self.fold_comp_type(*array.element_type)
                 );
 
-                let start = std::mem::replace(&mut *array.start, Expr::Error);
-                array.start = Box::new(self.fold_expr(start, true));
+                if let Some(start) = array.start {
+                    array.start = Some(Box::new(self.fold_expr(*start, true)));
+                }
 
-                let end = std::mem::replace(&mut *array.end, Expr::Error);
-                array.end = Box::new(self.fold_expr(end, true));
+                if let Some(end) = array.end {
+                    array.end = Some(Box::new(self.fold_expr(*end, true)));
+                }
 
                 CompType::Array(array)
             }
@@ -358,7 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn fold_program() {
+    fn fold_rel() {
         // let n = 1;
 
         // rel_t ADD_N : (a:Int) -> Int = a + n;
@@ -367,7 +356,7 @@ mod tests {
         //     input in: Int[0:3*1];
         //     output out: Int;
 
-        //     init b: Int = 2+n;
+        //     init b = 2+n;
 
         //     out := ADD_N(in[n]) @ n+1;
         // }
@@ -395,53 +384,6 @@ mod tests {
                             expr_type: Type::Int,
                         }),
                     }),
-                    Item::Net(Net {
-                        name: Ident::Symbol(3),
-                        items: vec![
-                            NetItem::Input(InputEnt {
-                                param: EntParam {
-                                    name: Ident::Symbol(4),
-                                    param_type: CompType::Prim(Type::Int),
-                                },
-                                span: Span { line: 0, col: 0 },
-                            }),
-                            NetItem::Output(OutputEnt {
-                                param: EntParam {
-                                    name: Ident::Symbol(5),
-                                    param_type: CompType::Prim(Type::Int),
-                                },
-                            }),
-                            NetItem::Init(EntInit {
-                                param: EntParam {
-                                    name: Ident::Symbol(6),
-                                    param_type: CompType::Prim(Type::Int),
-                                },
-                                val: Expr::Binary(BinaryExpr {
-                                    left: Box::new(Expr::Literal(Literal::Int(2))),
-                                    right: Box::new(Expr::Ident(Ident::Symbol(0))),
-                                    op: BinaryOp::Add,
-                                    op_span: Span { line: 0, col: 0 },
-                                    expr_type: Type::Int,
-                                }),
-                            }),
-                            NetItem::RelInst(RelInst {
-                                asignee: EntRef::Whole(Ident::Symbol(5)),
-                                rel: Ident::Symbol(1),
-                                args: vec![EntRef::Element(EntArrayElement {
-                                    name: Box::new(EntRef::Whole(Ident::Symbol(4))),
-                                    element: Expr::Ident(Ident::Symbol(0)),
-                                })],
-                                delay: Expr::Binary(BinaryExpr {
-                                    left: Box::new(Expr::Ident(Ident::Symbol(0))),
-                                    right: Box::new(Expr::Literal(Literal::Int(1))),
-                                    op: BinaryOp::Add,
-                                    op_span: Span {line: 0, col: 0},
-                                    expr_type: Type::Int,
-                                }),
-                                span: Span { line: 0, col: 0 },
-                            }),
-                        ],
-                    }),
                 ],
             },
             symbols: vec![
@@ -462,54 +404,6 @@ mod tests {
                 Symbol {
                     name: "a".to_string(),
                     kind: SymbolKind::Variable(Type::Int),
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "NET".to_string(),
-                    kind: SymbolKind::Net {
-                        ports: HashMap::from([
-                            (
-                                "in".to_string(),
-                                NetPort {
-                                    symbol: 4,
-                                    input: true,
-                                },
-                            ),
-                            (
-                                "in".to_string(),
-                                NetPort {
-                                    symbol: 5,
-                                    input: false,
-                                },
-                            ),
-                        ]),
-                        params: HashMap::new(),
-                    },
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "in".to_string(),
-                    kind: SymbolKind::Ent(CompType::Array(ArrayType {
-                        element_type: Box::new(CompType::Prim(Type::Int)),
-                        start: Box::new(Expr::Literal(Literal::Int(0))),
-                        end: Box::new(Expr::Binary(BinaryExpr {
-                            left: Box::new(Expr::Literal(Literal::Int(3))),
-                            right: Box::new(Expr::Literal(Literal::Int(1))),
-                            op: BinaryOp::Mul,
-                            op_span: Span{line: 0, col: 0},
-                            expr_type: Type::Int,
-                        }))
-                    })),
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "out".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
-                    span: Span { line: 0, col: 0 },
-                },
-                Symbol {
-                    name: "b".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                     span: Span { line: 0, col: 0 },
                 },
             ],
@@ -542,41 +436,6 @@ mod tests {
                             expr_type: Type::Int,
                         }),
                     }),
-                    Item::Net(Net {
-                        name: Ident::Symbol(3),
-                        items: vec![
-                            NetItem::Input(InputEnt {
-                                param: EntParam {
-                                    name: Ident::Symbol(4),
-                                    param_type: CompType::Prim(Type::Int),
-                                },
-                                span: Span { line: 0, col: 0 },
-                            }),
-                            NetItem::Output(OutputEnt {
-                                param: EntParam {
-                                    name: Ident::Symbol(5),
-                                    param_type: CompType::Prim(Type::Int),
-                                },
-                            }),
-                            NetItem::Init(EntInit {
-                                param: EntParam {
-                                    name: Ident::Symbol(6),
-                                    param_type: CompType::Prim(Type::Int),
-                                },
-                                val: Expr::Literal(Literal::Int(3)),
-                            }),
-                            NetItem::RelInst(RelInst {
-                                asignee: EntRef::Whole(Ident::Symbol(5)),
-                                rel: Ident::Symbol(1),
-                                args: vec![EntRef::Element(EntArrayElement {
-                                    name: Box::new(EntRef::Whole(Ident::Symbol(4))),
-                                    element: Expr::Literal(Literal::Int(1)),
-                                })],
-                                delay: Expr::Literal(Literal::Int(2)),
-                                span: Span { line: 0, col: 0 },
-                            }),
-                        ],
-                    }),
                 ]
             }
         );
@@ -599,48 +458,6 @@ mod tests {
             Symbol {
                 name: "a".to_string(),
                 kind: SymbolKind::Variable(Type::Int),
-                span: Span { line: 0, col: 0 },
-            },
-            Symbol {
-                name: "NET".to_string(),
-                kind: SymbolKind::Net {
-                    ports: HashMap::from([
-                        (
-                            "in".to_string(),
-                            NetPort {
-                                symbol: 4,
-                                input: true,
-                            },
-                        ),
-                        (
-                            "in".to_string(),
-                            NetPort {
-                                symbol: 5,
-                                input: false,
-                            },
-                        ),
-                    ]),
-                    params: HashMap::new(),
-                },
-                span: Span { line: 0, col: 0 },
-            },
-            Symbol {
-                name: "in".to_string(),
-                kind: SymbolKind::Ent(CompType::Array(ArrayType {
-                    element_type: Box::new(CompType::Prim(Type::Int)),
-                    start: Box::new(Expr::Literal(Literal::Int(0))),
-                    end: Box::new(Expr::Literal(Literal::Int(3))),
-                })),
-                span: Span { line: 0, col: 0 },
-            },
-            Symbol {
-                name: "out".to_string(),
-                kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
-                span: Span { line: 0, col: 0 },
-            },
-            Symbol {
-                name: "b".to_string(),
-                kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
                 span: Span { line: 0, col: 0 },
             },
         ],);
