@@ -1291,10 +1291,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(4),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(4)),
                     val: Expr::Literal(Literal::Int(2)),
                 }),
                 NetItem::RelInst(RelInst {
@@ -1344,10 +1341,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(9),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(9)),
                     val: Expr::Literal(Literal::Int(4)),
                 }),
                 NetItem::NetInst(NetInst {
@@ -1645,17 +1639,11 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(2),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(2)),
                     val: Expr::Literal(Literal::Int(5)),
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(3),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(3)),
                     val: Expr::Binary(BinaryExpr {
                         left: Box::new(Expr::Literal(Literal::Int(2))),
                         right: Box::new(Expr::Literal(Literal::Int(2))),
@@ -1819,10 +1807,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(2),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(2)),
                     val: Expr::Literal(Literal::Int(1)),
                 }),
                 NetItem::RelInst(RelInst {
@@ -1926,10 +1911,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Float),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(1)),
                     val: Expr::Literal(Literal::Float(1.0)),
                 }),
             ],
@@ -1990,10 +1972,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Impulse),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(1)),
                     val: Expr::Literal(Literal::Bool(true)),
                 }),
             ],
@@ -2054,10 +2033,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(1),
-                        param_type: CompType::Prim(Type::Mod(3)),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(1)),
                     val: Expr::Literal(Literal::Int(4)),
                 }),
             ],
@@ -2140,10 +2116,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(4),
-                        param_type: CompType::Prim(Type::Custom(Ident::Symbol(0))),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(4)),
                     val: Expr::Ident(Ident::Symbol(2)),
                 }),
             ],
@@ -2286,10 +2259,7 @@ mod tests {
                     span: Span { line: 0, col: 0 },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(5),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(5)),
                     val: Expr::Literal(Literal::Int(1)),
                 }),
                 NetItem::Stmt(Statement::Var(Variable {
@@ -2455,10 +2425,7 @@ mod tests {
                     },
                 }),
                 NetItem::Init(EntInit {
-                    param: EntParam {
-                        name: Ident::Symbol(2),
-                        param_type: CompType::Prim(Type::Int),
-                    },
+                    ent: EntRef::Whole(Ident::Symbol(2)),
                     val: Expr::Ident(Ident::Symbol(1)),
                 }),
             ],

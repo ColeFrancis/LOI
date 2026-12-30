@@ -105,153 +105,6 @@ impl<'a> SemAnalyzer<'a> {
 
         rel_t
     }
-
-    fn fold_net(&mut self, mut net_t: Net) -> Net {
-        for item in &mut net_t.items {
-            match item {
-                NetItem::Stmt(statement) => {
-                    *statement = match std::mem::replace(statement, Statement::Error) {
-                        Statement::Var(var) => self.fold_variable(var, false).map(Statement::Var).unwrap_or(Statement::Error),
-
-                        _ => Statement::Error,
-                    };
-                }
-
-                NetItem::Input(input) => {
-                    let Ident::Symbol(ent_id) = input.param.name else {
-                        unreachable!("names should be resolved");
-                    };
-
-                    let owned_type = match &mut self.symbols[ent_id].kind {
-                        SymbolKind::Ent(ent_type) => {
-                            std::mem::replace(ent_type, CompType::Unknown)
-                        }
-                        _ => unreachable!("Should be ent symbol"),
-                    };
-
-                    let folded_type = self.fold_comp_type(owned_type);
-
-                    match &mut self.symbols[ent_id].kind {
-                        SymbolKind::Ent(ent_type) => *ent_type = folded_type,
-                        _ => unreachable!("Should be ent symbol"),
-                    }
-                }
-
-                NetItem::Output(output) => {
-                    let Ident::Symbol(ent_id) = output.param.name else {
-                        unreachable!("names should be resolved");
-                    };
-
-                    let owned_type = match &mut self.symbols[ent_id].kind {
-                        SymbolKind::Ent(ent_type) => {
-                            std::mem::replace(ent_type, CompType::Unknown)
-                        }
-                        _ => unreachable!("Should be ent symbol"),
-                    };
-
-                    let folded_type = self.fold_comp_type(owned_type);
-
-                    match &mut self.symbols[ent_id].kind {
-                        SymbolKind::Ent(ent_type) => *ent_type = folded_type,
-                        _ => unreachable!("Should be ent symbol"),
-                    }
-                }
-
-                NetItem::Init(ent_init) => {
-                    let owned_ent = std::mem::replace(&mut ent_init.ent, EntRef::Error);
-
-                    ent_init.ent = self.fold_ent_ref(owned_ent, true);
-
-                    let owned_expr = std::mem::replace(&mut ent_init.val, Expr::Error);
-
-                    ent_init.val = self.fold_expr(owned_expr, true);
-                }
-
-                NetItem::Alias(ent_alias) => {
-                    let owned_left = std::mem::replace(&mut ent_alias.left, EntRef::Error);
-                    let owned_right = std::mem::replace(&mut ent_alias.right, EntRef::Error);
-
-                    ent_alias.left = self.fold_ent_ref(owned_left, true);
-                    ent_alias.right = self.fold_ent_ref(owned_right, true);
-                }
-
-                NetItem::RelInst(rel_inst) => {
-                    let owned_asignee = std::mem::replace(&mut rel_inst.asignee, EntRef::Error);
-                    rel_inst.asignee = self.fold_ent_ref(owned_asignee, true);
-
-                    for arg in &mut rel_inst.args {
-                        let owned_arg = std::mem::replace(arg, EntRef::Error);
-                        *arg = self.fold_ent_ref(owned_arg, true);
-                    }
-
-                    let owned_expr = std::mem::replace(&mut rel_inst.delay, Expr::Error);
-
-                    // Do not fold samples as these are evaluated upon the instantiation of a net
-                    rel_inst.delay = self.fold_expr(owned_expr, true);
-                }
-
-                NetItem::NetInst(net_inst) => {
-                    for reassign in &mut net_inst.reassigns {
-                        let owned_expr = std::mem::replace(&mut reassign.expr, Expr::Error);
-
-                        reassign.expr = self.fold_expr(owned_expr, true);
-                    }
-
-                    for connection in &mut net_inst.connections {
-                        let owned_ent = std::mem::replace(&mut connection.ent, EntRef::Error);
-                        connection.ent = self.fold_ent_ref(owned_ent, true);
-                    }
-                }
-
-                _ => {}
-            }
-        }
-        net_t
-    }
-
-    fn fold_comp_type(&mut self, ty: CompType) -> CompType {
-        match ty {
-            CompType::Array(mut array) => {
-                array.element_type = Box::new(
-                    self.fold_comp_type(*array.element_type)
-                );
-
-                if let Some(start) = array.start {
-                    array.start = Some(Box::new(self.fold_expr(*start, true)));
-                }
-
-                if let Some(end) = array.end {
-                    array.end = Some(Box::new(self.fold_expr(*end, true)));
-                }
-
-                CompType::Array(array)
-            }
-
-            // Types without expressions or nested types don't need folding.
-            ty => ty,
-        }
-    }
-
-    fn fold_ent_ref(&mut self, ent_ref: EntRef, only_deterministic: bool) -> EntRef {
-        match ent_ref {
-            EntRef::Whole(ident) => EntRef::Whole(ident),
-
-            EntRef::Slice(mut slice) => {
-                slice.start = self.fold_expr(slice.start, only_deterministic);
-                slice.end = self.fold_expr(slice.end, only_deterministic);
-
-                EntRef::Slice(slice)
-            }
-
-            EntRef::Element(mut element) => {
-                element.element = self.fold_expr(element.element, only_deterministic);
-
-                EntRef::Element(element)
-            }
-
-            EntRef::Error => EntRef::Error,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -302,64 +155,55 @@ mod tests {
         );
     }
 
-    #[test]
-    fn fold_ent_ref() {
-        // n[1+4:2*5]
-        let mut diagnostics = Diagnostics::new();
-        let mut sem_analyzer = SemAnalyzer {
-            ast: Program { seed: None, items: Vec::new() },
-            symbols: vec![
-                Symbol {
-                    name: "n".to_string(),
-                    kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
-                    span: Span { line: 0, col: 0 },
-                },
-            ],
-            scopes: vec![Scope {
-                symbols: HashMap::from([("n".to_string(), 0)]),
-            }],
-            diagnostics: &mut diagnostics,
-        };
+    // #[test]
+    // fn fold_ent_ref() {
+    //     // n[1+4:2*5]
+    //     let mut diagnostics = Diagnostics::new();
+    //     let mut sem_analyzer = SemAnalyzer {
+    //         ast: Program { seed: None, items: Vec::new() },
+    //         symbols: vec![
+    //             Symbol {
+    //                 name: "n".to_string(),
+    //                 kind: SymbolKind::Ent(CompType::Prim(Type::Int)),
+    //                 span: Span { line: 0, col: 0 },
+    //             },
+    //         ],
+    //         scopes: vec![Scope {
+    //             symbols: HashMap::from([("n".to_string(), 0)]),
+    //         }],
+    //         diagnostics: &mut diagnostics,
+    //     };
 
-        let result = sem_analyzer.fold_ent_ref(EntRef::Slice(EntArraySlice {
-            name: Box::new(EntRef::Whole(Ident::Symbol(0))),
-            start: Expr::Binary(BinaryExpr {
-                left: Box::new(Expr::Literal(Literal::Int(1))),
-                right: Box::new(Expr::Literal(Literal::Int(4))),
-                op: BinaryOp::Add,
-                op_span: Span{line: 0, col: 0},
-                expr_type: Type::Int,
-            }),
-            end: Expr::Binary(BinaryExpr {
-                left: Box::new(Expr::Literal(Literal::Int(2))),
-                right: Box::new(Expr::Literal(Literal::Int(5))),
-                op: BinaryOp::Mul,
-                op_span: Span{line: 0, col: 0},
-                expr_type: Type::Int,
-            }),
-        }), true);
+    //     let result = sem_analyzer.fold_ent_ref(EntRef::Slice(EntArraySlice {
+    //         name: Box::new(EntRef::Whole(Ident::Symbol(0))),
+    //         start: Expr::Binary(BinaryExpr {
+    //             left: Box::new(Expr::Literal(Literal::Int(1))),
+    //             right: Box::new(Expr::Literal(Literal::Int(4))),
+    //             op: BinaryOp::Add,
+    //             op_span: Span{line: 0, col: 0},
+    //             expr_type: Type::Int,
+    //         }),
+    //         end: Expr::Binary(BinaryExpr {
+    //             left: Box::new(Expr::Literal(Literal::Int(2))),
+    //             right: Box::new(Expr::Literal(Literal::Int(5))),
+    //             op: BinaryOp::Mul,
+    //             op_span: Span{line: 0, col: 0},
+    //             expr_type: Type::Int,
+    //         }),
+    //     }), true);
 
-        assert_eq!(result, EntRef::Slice(EntArraySlice {
-            name: Box::new(EntRef::Whole(Ident::Symbol(0))),
-            start: Expr::Literal(Literal::Int(5)),
-            end: Expr::Literal(Literal::Int(10)),
-        }))
-    }
+    //     assert_eq!(result, EntRef::Slice(EntArraySlice {
+    //         name: Box::new(EntRef::Whole(Ident::Symbol(0))),
+    //         start: Expr::Literal(Literal::Int(5)),
+    //         end: Expr::Literal(Literal::Int(10)),
+    //     }))
+    // }
 
     #[test]
     fn fold_rel() {
         // let n = 1;
 
         // rel_t ADD_N : (a:Int) -> Int = a + n;
-
-        // net NET {
-        //     input in: Int[0:3*1];
-        //     output out: Int;
-
-        //     init b = 2+n;
-
-        //     out := ADD_N(in[n]) @ n+1;
-        // }
         let mut diagnostics = Diagnostics::new();
         let mut sem_analyzer = SemAnalyzer {
             ast: Program {

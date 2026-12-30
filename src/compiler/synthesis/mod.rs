@@ -13,6 +13,8 @@
 // limitations under the License.
 
 mod core;
+mod fold_net_const;
+mod elaborate;
 mod union_find;
 
 use std::collections::HashMap;

@@ -90,10 +90,10 @@ impl<'a> Parser<'a> {
                 Some(item)
             }
 
-            TokenKind::Entity => {
+            TokenKind::Ent => {
                 self.next();
 
-                let item = NetItem::Ent(Entity {
+                let item = NetItem::Ent(Ent {
                     param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
                 });
 

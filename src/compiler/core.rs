@@ -85,9 +85,8 @@ impl Compiler {
     fn front_end(code: &str, diagnostics: &mut Diagnostics) -> (Program, Vec<Symbol>) {
         let tokens = Lexer::new(code, diagnostics).tokenize();
         let program = Parser::new(tokens, diagnostics).parse();
-        let (program, symbols) = SemAnalyzer::new(program, diagnostics).analyze();
 
-        Elaborator::new(program, symbols, diagnostics).elaborate()
+        SemAnalyzer::new(program, diagnostics).analyze()
     }
 
     fn back_end(

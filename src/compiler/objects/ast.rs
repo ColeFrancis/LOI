@@ -272,7 +272,7 @@ pub enum NetItem {
     Stmt(Statement),
     Input(InputEnt),
     Output(OutputEnt),
-    Ent(Entity),
+    Ent(Ent),
     Init(EntInit),
     Alias(EntAlias),
     RelInst(RelInst),
@@ -293,7 +293,7 @@ pub struct OutputEnt {
 }
 
 #[derive(PartialEq, Debug)]
-pub struct Entity {
+pub struct Ent {
     pub param: EntParam,
 }
 

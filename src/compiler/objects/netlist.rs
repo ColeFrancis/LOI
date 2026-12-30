@@ -57,6 +57,19 @@ pub struct Interface {
     pub custom_type_maps: HashMap<String, Vec<(String, u64)>>,
 }
 
+// Instead of flattening arrays for input, have inputs map between String and an InterfacePort
+// #[derive(PartialEq, Debug)]
+// pub enum InterfacePort {
+//     Scalar {
+//         ent: EntId,
+//         ty: Type,
+//     },
+//     Array {
+//         dimensions: Vec<Range>,
+//         elements: Vec<InterfacePort>,
+//     },
+// }
+
 impl Interface {
     pub fn new() -> Self {
         Self {

@@ -12,12 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//mod code_gen;
-//mod core;
+// mod code_gen;
+// mod core;
 mod lexer;
 mod parser;
 mod sem_analyzer;
-//mod elaborator;
 //mod synthesis;
 
 pub mod error_handling;
