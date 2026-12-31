@@ -18,7 +18,7 @@
 //!
 //! ## Invariants
 //!
-//! -
+//! - No input/output items in a for/cases/block item
 //!
 //! Author: Cole Francis
 
@@ -40,7 +40,7 @@ impl<'a> Parser<'a> {
         let mut items = Vec::new();
 
         while self.peek().kind != TokenKind::RBrace {
-            items.push(match self.parse_net_item(0) {
+            items.push(match self.parse_net_item(0, true) {
                 Some(item) => item,
                 None => NetItem::Error,
             });
@@ -51,7 +51,7 @@ impl<'a> Parser<'a> {
         Some(Net { name, items })
     }
 
-    fn parse_net_item(&mut self, depth: usize) -> Option<NetItem> {
+    fn parse_net_item(&mut self, depth: usize, allow_io: bool) -> Option<NetItem> {
         let token = &self.peek();
 
         match &token.kind {
@@ -64,7 +64,7 @@ impl<'a> Parser<'a> {
                 }
             }
 
-            TokenKind::Input => {
+            TokenKind::Input if allow_io => {
                 let span = self.peek().span.clone();
                 self.next();
 
@@ -78,7 +78,7 @@ impl<'a> Parser<'a> {
                 Some(item)
             }
 
-            TokenKind::Output => {
+            TokenKind::Output if allow_io => {
                 self.next();
 
                 let item = NetItem::Output(OutputEnt {
@@ -142,12 +142,55 @@ impl<'a> Parser<'a> {
                 }
             },
 
+            // Special case when allow_io is false
+            TokenKind::Input => {
+                self.diagnostics.error(Diagnostic::UnexpectedToken {
+                    expected: vec![
+                        Expected::Token(TokenKind::Ent),
+                        Expected::Token(TokenKind::Init),
+                        Expected::Token(TokenKind::For),
+                        Expected::Token(TokenKind::Cases),
+                        Expected::Ident,
+                    ],
+                    found: TokenKind::Input,
+                    span: token.span.clone(),
+                });
+
+                self.next();
+                self.sync(&SyncRule::NetItem { depth });
+
+                None
+            },
+
+            // Special case when allow_io is false
+            TokenKind::Output => {
+                self.diagnostics.error(Diagnostic::UnexpectedToken {
+                    expected: vec![
+                        Expected::Token(TokenKind::Ent),
+                        Expected::Token(TokenKind::Init),
+                        Expected::Token(TokenKind::For),
+                        Expected::Token(TokenKind::Cases),
+                        Expected::Ident,
+                    ],
+                    found: TokenKind::Output,
+                    span: token.span.clone(),
+                });
+
+                self.next();
+                self.sync(&SyncRule::NetItem { depth });
+
+                None
+            },
+
             other => {
                 self.diagnostics.error(Diagnostic::UnexpectedToken {
                     expected: vec![
                         Expected::Token(TokenKind::Input),
                         Expected::Token(TokenKind::Output),
+                        Expected::Token(TokenKind::Ent),
                         Expected::Token(TokenKind::Init),
+                        Expected::Token(TokenKind::For),
+                        Expected::Token(TokenKind::Cases),
                         Expected::Ident,
                     ],
                     found: other.clone(),
@@ -176,7 +219,6 @@ impl<'a> Parser<'a> {
         Some(EntInit { ent, val })
     }
 
-    // TODO: test
     fn parse_for_item(&mut self, depth: usize) -> Option<ForItem> {
         let span = self.peek().span.clone();
         let var = self.expect_ident(&SyncRule::NetItem { depth })?;
@@ -199,8 +241,8 @@ impl<'a> Parser<'a> {
 
         self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth })?;
 
-        // TODO: test sync recovery for higher depths than zero
-        let item = match self.parse_net_item(depth + 1) {
+        // Same depth because sync depth is relative to the item its processing?
+        let item = match self.parse_net_item(depth, false) {
             Some(item) => item,
             None => NetItem::Error,
         };
@@ -215,11 +257,64 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_cases_item(&mut self, depth: usize) -> Option<CasesItem> {
-        None
+        let span = self.peek().span.clone();
+
+        let scrutinee = match self.parse_expr(0) {
+            Some(expr) => expr,
+            None => Expr::Error,
+        };
+
+        self.expect(TokenKind::LBrace, &SyncRule::NetItem { depth })?;
+
+        let mut arms = Vec::new();
+
+        while self.peek().kind != TokenKind::RBrace {
+            arms.push(self.parse_cases_item_arm(depth)?);
+        }
+
+        self.expect(TokenKind::RBrace, &SyncRule::NetItem { depth })?;
+
+        Some(CasesItem {
+            scrutinee,
+            arms,
+            span,
+        })
     }
 
+    fn parse_cases_item_arm(&mut self, depth: usize) -> Option<CasesItemArm> {
+        let arm_span = self.peek().span.clone();
+
+        let pattern = self.parse_pattern()?;
+
+        self.expect(TokenKind::Colon, &SyncRule::NetItem { depth: depth + 1 })?;
+
+        // Same depth because sync depth is relative to the item its processing?
+        let item = match self.parse_net_item(depth, false) {
+            Some(item) => item,
+            None => NetItem::Error,
+        };
+
+        Some(CasesItemArm {
+            pattern,
+            item,
+            arm_span,
+        })
+    }
+
+    // { already consumed
     fn parse_block_item(&mut self, depth: usize) -> Option<BlockItem> {
-        None
+        let mut items = Vec::new();
+
+        while self.peek().kind != TokenKind::RBrace {
+            items.push(match self.parse_net_item(depth, false) {
+                Some(item) => item,
+                None => NetItem::Error,
+            });
+        }
+
+        self.expect(TokenKind::RBrace, &SyncRule::NetItem { depth })?;
+
+        Some(BlockItem { items })
     }
 
     fn parse_ent_alias(&mut self, depth: usize) -> Option<EntAlias> {
@@ -522,7 +617,16 @@ mod tests {
         //         cout := h2_carry,
         //     };
 
-        //     OR(h1_carry, h2_carry) := cout @ 2;
+        //     for i in [0:2]
+        //         OR(h1_carry, h2_carry) := cout @ 2;
+
+        //     cases n {
+        //         0: cout := c;
+        //         _: {
+        //             b := c;
+        //             c := d;
+        //         }
+        //     }
 
         // }
         let kinds: Vec<TokenKind> = vec![
@@ -612,6 +716,14 @@ mod tests {
             Comma,
             RBrace,
             Semicolon,
+            For,
+            Ident("i".to_string()),
+            In,
+            LSquare,
+            IntLiteral(0),
+            Colon,
+            IntLiteral(2),
+            RSquare,
             Ident("OR".to_string()),
             LParen,
             Ident("h1_carry".to_string()),
@@ -623,6 +735,28 @@ mod tests {
             At,
             IntLiteral(2),
             Semicolon,
+            Cases,
+            Ident("n".to_string()),
+            LBrace,
+            IntLiteral(0),
+            Colon,
+            Ident("cout".to_string()),
+            Connect,
+            Ident("c".to_string()),
+            Semicolon,
+            Underscore,
+            Colon,
+            LBrace,
+            Ident("b".to_string()),
+            Connect,
+            Ident("c".to_string()),
+            Semicolon,
+            Ident("c".to_string()),
+            Connect,
+            Ident("d".to_string()),
+            Semicolon,
+            RBrace,
+            RBrace,
             RBrace,
             Eof,
         ];
@@ -748,16 +882,55 @@ mod tests {
                         ],
                         span: Span{line: 0, col: 0},
                     }),
-                    NetItem::RelInst(RelInst {
-                        asignee: EntRef::Whole(build_ident_str("cout")),
-                        rel: build_ident_str("OR"),
-                        args: vec![
-                            EntRef::Whole(build_ident_str("h1_carry")), 
-                            EntRef::Whole(build_ident_str("h2_carry")),
+                    NetItem::For(ForItem {
+                        var: build_ident_str("i"),
+                        start: Expr::Literal(Literal::Int(0)),
+                        end: Expr::Literal(Literal::Int(2)),
+                        item: Box::new(NetItem::RelInst(RelInst {
+                            asignee: EntRef::Whole(build_ident_str("cout")),
+                            rel: build_ident_str("OR"),
+                            args: vec![
+                                EntRef::Whole(build_ident_str("h1_carry")), 
+                                EntRef::Whole(build_ident_str("h2_carry")),
+                            ],
+                            delay: Expr::Literal(Literal::Int(2)),
+                            span: Span { line: 0, col: 0 },
+                        })),
+                        span: Span {line: 0, col: 0},
+                    }),
+                    NetItem::Cases(CasesItem {
+                        scrutinee: Expr::Ident(build_ident_str("n")),
+                        arms: vec![
+                            CasesItemArm {
+                                pattern: vec![SimplePattern::Literal(Literal::Int(0))],
+                                item: NetItem::Alias(EntAlias {
+                                    left: EntRef::Whole(build_ident_str("cout")),
+                                    right: EntRef::Whole(build_ident_str("c")),
+                                    span: Span {line: 0, col: 0},
+                                }),
+                                arm_span: Span {line: 0, col: 0},
+                            },
+                            CasesItemArm {
+                                pattern: vec![SimplePattern::Default],
+                                item: NetItem::Block(BlockItem {
+                                    items: vec![
+                                        NetItem::Alias(EntAlias {
+                                            left: EntRef::Whole(build_ident_str("b")),
+                                            right: EntRef::Whole(build_ident_str("c")),
+                                            span: Span {line: 0, col: 0},
+                                        }),
+                                        NetItem::Alias(EntAlias {
+                                            left: EntRef::Whole(build_ident_str("c")),
+                                            right: EntRef::Whole(build_ident_str("d")),
+                                            span: Span {line: 0, col: 0},
+                                        }),
+                                    ],
+                                }),
+                                arm_span: Span {line: 0, col: 0},
+                            },
                         ],
-                        delay: Expr::Literal(Literal::Int(2)),
-                        span: Span { line: 0, col: 0 },
-                    })
+                        span: Span {line: 0, col: 0},
+                    }),
                 ],
             })
         );
@@ -1125,5 +1298,167 @@ mod tests {
             })
         );
         assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn net_bad_8() {
+        // net NET {
+        //     a := a;
+        //     {
+        //         a := a;
+        //         a := a // missing semicolon
+        //         a := a;
+        //     }
+        //     a := a;
+        // }
+        let kinds: Vec<TokenKind> = vec![
+            Ident("ADD".to_string()),
+            LBrace,
+            Ident("a".to_string()),
+            Connect,
+            Ident("a".to_string()),
+            Semicolon,
+            LBrace,
+            Ident("a".to_string()),
+            Connect,
+            Ident("a".to_string()),
+            Semicolon,
+            Ident("a".to_string()),
+            Connect,
+            Ident("a".to_string()),
+            Ident("a".to_string()),
+            Connect,
+            Ident("a".to_string()),
+            Semicolon,
+            RBrace,
+            Ident("a".to_string()),
+            Connect,
+            Ident("a".to_string()),
+            Semicolon,
+            RBrace,
+            Eof,
+        ];
+
+        let tokens: Vec<Token> = build_token_vec(kinds);
+
+        let mut diagnostics = Diagnostics::new();
+        let mut parser = Parser::new(tokens, &mut diagnostics);
+
+        let result = parser.parse_net();
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: build_ident_str("ADD"),
+                items: vec![
+                    NetItem::Alias(EntAlias {
+                        left: EntRef::Whole(build_ident_str("a")),
+                        right: EntRef::Whole(build_ident_str("a")),
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Block(BlockItem {
+                        items: vec![
+                            NetItem::Alias(EntAlias {
+                                left: EntRef::Whole(build_ident_str("a")),
+                                right: EntRef::Whole(build_ident_str("a")),
+                                span: Span { line: 0, col: 0 },
+                            }),
+                            NetItem::Error,
+                            NetItem::Alias(EntAlias {
+                                left: EntRef::Whole(build_ident_str("a")),
+                                right: EntRef::Whole(build_ident_str("a")),
+                                span: Span { line: 0, col: 0 },
+                            }),
+                        ],
+                    }),
+                    NetItem::Alias(EntAlias {
+                        left: EntRef::Whole(build_ident_str("a")),
+                        right: EntRef::Whole(build_ident_str("a")),
+                        span: Span { line: 0, col: 0 },
+                    }),
+                ],
+            })
+        );
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
+
+    #[test]
+    fn net_bad_9() {
+        // net NET {
+        //     {
+        //         input a: Bool; // no input/output in for/cases/block item
+        //         REL(a) := b;
+        //     }
+        //     for i in [0:1] output b: Bool; // no input/output in for/cases/block item
+        // }
+        let kinds: Vec<TokenKind> = vec![
+            Ident("ADD".to_string()),
+            LBrace,
+            LBrace,
+            Input,
+            Ident("a".to_string()),
+            Colon,
+            Bool,
+            Semicolon,
+            Ident("REL".to_string()),
+            LParen,
+            Ident("a".to_string()),
+            RParen,
+            Connect,
+            Ident("b".to_string()),
+            Semicolon,
+            RBrace,
+            For,
+            Ident("i".to_string()),
+            In,
+            LSquare,
+            IntLiteral(0),
+            Colon,
+            IntLiteral(1),
+            RSquare,
+            Output,
+            Ident("b".to_string()),
+            Colon,
+            Bool,
+            Semicolon,
+            RBrace,
+            Eof,
+        ];
+
+        let tokens: Vec<Token> = build_token_vec(kinds);
+
+        let mut diagnostics = Diagnostics::new();
+        let mut parser = Parser::new(tokens, &mut diagnostics);
+
+        let result = parser.parse_net();
+
+        assert_eq!(
+            result,
+            Some(Net {
+                name: build_ident_str("ADD"),
+                items: vec![
+                    NetItem::Block(BlockItem {
+                        items: vec![
+                            NetItem::Error,
+                            NetItem::RelInst(RelInst {
+                                asignee: EntRef::Whole(build_ident_str("b")),
+                                rel: build_ident_str("REL"),
+                                args: vec![EntRef::Whole(build_ident_str("a"))],
+                                delay: Expr::Literal(Literal::Int(1)),
+                                span: Span {line: 0, col: 0},
+                            }),
+                        ],
+                    }),
+                    NetItem::For(ForItem {
+                        var: build_ident_str("i"),
+                        start: Expr::Literal(Literal::Int(0)),
+                        end: Expr::Literal(Literal::Int(1)),
+                        item: Box::new(NetItem::Error),
+                        span: Span {line: 0, col: 0},
+                    }),
+                ],
+            })
+        );
+        assert_eq!(diagnostics.num_errors(), 2);
     }
 }

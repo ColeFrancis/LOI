@@ -356,7 +356,7 @@ pub struct CasesItemArm {
 
 #[derive(PartialEq, Debug)]
 pub struct BlockItem {
-    items: Vec<Item>,
+    pub items: Vec<NetItem>,
 }
 
 #[derive(PartialEq, Debug)]

@@ -435,7 +435,7 @@ impl<'a> Parser<'a> {
         let mut arms = Vec::new();
 
         while self.peek().kind != TokenKind::RBrace {
-            arms.push(self.parse_cases_arm()?);
+            arms.push(self.parse_cases_expr_arm()?);
 
             if self.peek().kind == TokenKind::Comma {
                 self.next();
@@ -454,7 +454,7 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    fn parse_cases_arm(&mut self) -> Option<CasesExprArm> {
+    fn parse_cases_expr_arm(&mut self) -> Option<CasesExprArm> {
         let arm_span = self.peek().span.clone();
 
         let pattern = self.parse_pattern()?;
@@ -473,7 +473,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_pattern(&mut self) -> Option<Vec<SimplePattern>> {
+    pub(super) fn parse_pattern(&mut self) -> Option<Vec<SimplePattern>> {
         let mut patterns = vec![self.parse_simple_pattern()?];
 
         while self.peek().kind == TokenKind::Pipe {

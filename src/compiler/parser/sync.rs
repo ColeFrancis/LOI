@@ -96,13 +96,21 @@ impl<'a> Parser<'a> {
 
                 TokenKind::Input => break,
                 TokenKind::Output => break,
+                TokenKind::Ent => break,
                 TokenKind::Init => break,
+                TokenKind::For => break,
+                TokenKind::Cases => break,
 
-                TokenKind::Ident(_) => match self.peek_n(2).kind {
+                TokenKind::Ident(_) if depth > 0 => match self.peek_n(2).kind {
                     TokenKind::Connect => break,
                     TokenKind::LBrace => break,
                     _ => (),
                 },
+
+                TokenKind::Ident(_) if depth == 0 => match self.peek_n(1).kind {
+                    TokenKind::Connect => break,
+                    _ => (),
+                }
 
                 TokenKind::Semicolon if depth == 0 => {
                     self.next();
