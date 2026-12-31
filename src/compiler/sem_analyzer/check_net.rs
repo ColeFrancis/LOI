@@ -414,7 +414,6 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
-    // TODO: Test with in ent_alias, rel_inst, or net_inst
     fn check_ent_ref_expr_type(&mut self, ent_ref: EntRef, span: Span) -> Option<EntRef> {
         match ent_ref {
             EntRef::Whole(whole) => Some(EntRef::Whole(whole)),
@@ -447,7 +446,6 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
-    // TODO: Test with input, output, or entity
     fn check_comp_type_expr_type(&mut self, comp_type: CompType, span: Span) -> Option<CompType> {
         match comp_type {
             CompType::Prim(ty) => Some(CompType::Prim(ty)),

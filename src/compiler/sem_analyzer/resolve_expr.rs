@@ -192,7 +192,7 @@ impl<'a> SemAnalyzer<'a> {
         Some(cases_expr)
     }
 
-    fn resolve_simple_pattern(&mut self, simple_pattern: SimplePattern) -> Option<SimplePattern> {
+    pub(super) fn resolve_simple_pattern(&mut self, simple_pattern: SimplePattern) -> Option<SimplePattern> {
         match simple_pattern {
             SimplePattern::Default => Some(SimplePattern::Default),
 
