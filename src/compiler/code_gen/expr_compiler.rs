@@ -2554,7 +2554,7 @@ mod tests {
                 }),
             ])),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![
                         SimplePattern::Tuple(vec![
                             SimplePattern::Literal(Literal::Int(1)),
@@ -2568,7 +2568,7 @@ mod tests {
                     expr: Expr::Literal(Literal::Int(1)),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Tuple(vec![
                         SimplePattern::Literal(Literal::Int(5)),
                         SimplePattern::Literal(Literal::Int(6)),
@@ -2576,7 +2576,7 @@ mod tests {
                     expr: Expr::Literal(Literal::Int(2)),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Default],
                     expr: Expr::Literal(Literal::Int(3)),
                     arm_span: Span { line: 0, col: 0 },
@@ -2695,7 +2695,7 @@ mod tests {
                 Expr::Ident(Ident::Symbol(1))
             ])),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![
                         SimplePattern::Tuple(vec![
                             SimplePattern::Literal(Literal::Int(1)),
@@ -2705,7 +2705,7 @@ mod tests {
                     expr: Expr::Literal(Literal::Int(1)),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Tuple(vec![
                         SimplePattern::Literal(Literal::Int(5)),
                         SimplePattern::Default,
@@ -2713,7 +2713,7 @@ mod tests {
                     expr: Expr::Literal(Literal::Int(2)),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Default],
                     expr: Expr::Literal(Literal::Int(3)),
                     arm_span: Span { line: 0, col: 0 },
@@ -2819,12 +2819,12 @@ mod tests {
         let ir = compiler.compile_expr(Expr::Cases(CasesExpr {
             scrutinee: Box::new(Expr::Ident(Ident::Symbol(3))),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Ident(Ident::Symbol(1))],
                     expr: Expr::Literal(Literal::Bool(true)),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Default],
                     expr: Expr::Literal(Literal::Bool(false)),
                     arm_span: Span { line: 0, col: 0 },
@@ -2928,7 +2928,7 @@ mod tests {
         let ir = compiler.compile_expr(Expr::Cases(CasesExpr {
             scrutinee: Box::new(Expr::Ident(Ident::Symbol(4))),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Ident(Ident::Symbol(1))],
                     expr: Expr::Sample(SampleExpr {
                         arms: vec![
@@ -2953,7 +2953,7 @@ mod tests {
                     }),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Ident(Ident::Symbol(2))],
                     expr: Expr::Sample(SampleExpr {
                         arms: vec![
@@ -2978,7 +2978,7 @@ mod tests {
                     }),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Ident(Ident::Symbol(3))],
                     expr: Expr::Sample(SampleExpr {
                         arms: vec![
@@ -3238,14 +3238,14 @@ mod tests {
         let ir = compiler.compile_expr(Expr::Cases(CasesExpr {
             scrutinee: Box::new(Expr::Ident(Ident::Symbol(0))),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![
                         SimplePattern::Literal(Literal::Complex(1.2, 2.3))
                     ],
                     expr: Expr::Literal(Literal::Bool(true)),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Default],
                     expr: Expr::Literal(Literal::Bool(false)),
                     arm_span: Span { line: 0, col: 0 },

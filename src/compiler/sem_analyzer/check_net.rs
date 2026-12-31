@@ -404,6 +404,12 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::NetInst(net_inst))
             }
 
+            NetItem::For(for_item) => Some(NetItem::For(for_item)),
+
+            NetItem::Cases(cases_item) => Some(NetItem::Cases(cases_item)),
+
+            NetItem::Block(block_item) => Some(NetItem::Block(block_item)),
+
             NetItem::Error => Some(NetItem::Error),
         }
     }

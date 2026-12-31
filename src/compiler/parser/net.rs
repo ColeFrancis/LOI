@@ -40,7 +40,7 @@ impl<'a> Parser<'a> {
         let mut items = Vec::new();
 
         while self.peek().kind != TokenKind::RBrace {
-            items.push(match self.parse_net_item() {
+            items.push(match self.parse_net_item(0) {
                 Some(item) => item,
                 None => NetItem::Error,
             });
@@ -51,7 +51,7 @@ impl<'a> Parser<'a> {
         Some(Net { name, items })
     }
 
-    fn parse_net_item(&mut self) -> Option<NetItem> {
+    fn parse_net_item(&mut self, depth: usize) -> Option<NetItem> {
         let token = &self.peek();
 
         match &token.kind {
@@ -69,11 +69,11 @@ impl<'a> Parser<'a> {
                 self.next();
 
                 let item = NetItem::Input(InputEnt {
-                    param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
+                    param: self.parse_ent_param(&SyncRule::NetItem { depth })?,
                     span,
                 });
 
-                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
                 Some(item)
             }
@@ -82,10 +82,10 @@ impl<'a> Parser<'a> {
                 self.next();
 
                 let item = NetItem::Output(OutputEnt {
-                    param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
+                    param: self.parse_ent_param(&SyncRule::NetItem { depth })?,
                 });
 
-                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
                 Some(item)
             }
@@ -94,23 +94,38 @@ impl<'a> Parser<'a> {
                 self.next();
 
                 let item = NetItem::Ent(Ent {
-                    param: self.parse_ent_param(&SyncRule::NetItem { depth: 0 })?,
+                    param: self.parse_ent_param(&SyncRule::NetItem { depth })?,
                 });
 
-                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+                self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
                 Some(item)
             }
 
             TokenKind::Init => {
                 self.next();
-                Some(NetItem::Init(self.parse_init_ent()?))
+                Some(NetItem::Init(self.parse_init_ent(depth)?))
+            }
+
+            TokenKind::For => {
+                self.next();
+                Some(NetItem::For(self.parse_for_item(depth)?))
+            }
+
+            TokenKind::Cases => {
+                self.next();
+                Some(NetItem::Cases(self.parse_cases_item(depth)?))
+            }
+
+            TokenKind::LBrace => {
+                self.next();
+                Some(NetItem::Block(self.parse_block_item(depth)?))
             }
 
             TokenKind::Ident(_) => match self.peek_n(1).kind {
-                TokenKind::Connect | TokenKind::LSquare => Some(NetItem::Alias(self.parse_ent_alias()?)),
-                TokenKind::LParen => Some(NetItem::RelInst(self.parse_rel_inst()?)),
-                TokenKind::LBrace => Some(NetItem::NetInst(self.parse_net_inst()?)),
+                TokenKind::Connect | TokenKind::LSquare => Some(NetItem::Alias(self.parse_ent_alias(depth)?)),
+                TokenKind::LParen => Some(NetItem::RelInst(self.parse_rel_inst(depth)?)),
+                TokenKind::LBrace => Some(NetItem::NetInst(self.parse_net_inst(depth)?)),
                 _ => {
                     self.diagnostics.error(Diagnostic::UnexpectedToken {
                         expected: vec![
@@ -121,7 +136,7 @@ impl<'a> Parser<'a> {
                         span: self.peek_n(1).span.clone(),
                     });
 
-                    self.sync(&SyncRule::NetItem { depth: 0 });
+                    self.sync(&SyncRule::NetItem { depth });
 
                     None
                 }
@@ -139,38 +154,84 @@ impl<'a> Parser<'a> {
                     span: token.span.clone(),
                 });
 
-                self.sync(&SyncRule::NetItem { depth: 0 });
+                self.sync(&SyncRule::NetItem { depth });
 
                 None
             }
         }
     }
 
-    fn parse_init_ent(&mut self) -> Option<EntInit> {
-        let ent = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
+    fn parse_init_ent(&mut self, depth: usize) -> Option<EntInit> {
+        let ent = self.expect_ent_ref(&SyncRule::NetItem { depth })?;
 
-        self.expect(TokenKind::Equals, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::Equals, &SyncRule::NetItem { depth })?;
 
         let val = match self.parse_expr(0) {
             Some(expr) => expr,
             None => Expr::Error,
         };
 
-        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
         Some(EntInit { ent, val })
     }
 
-    fn parse_ent_alias(&mut self) -> Option<EntAlias> {
-        let left = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
+    // TODO: test
+    fn parse_for_item(&mut self, depth: usize) -> Option<ForItem> {
+        let span = self.peek().span.clone();
+        let var = self.expect_ident(&SyncRule::NetItem { depth })?;
 
-        self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::In, &SyncRule::NetItem { depth })?;
+
+        self.expect(TokenKind::LSquare, &SyncRule::NetItem { depth })?;
+
+        let start = match self.parse_expr(0) {
+            Some(expr) => expr,
+            None => Expr::Error,
+        };
+
+        self.expect(TokenKind::Colon, &SyncRule::NetItem { depth })?;
+
+        let end = match self.parse_expr(0) {
+            Some(expr) => expr,
+            None => Expr::Error,
+        };
+
+        self.expect(TokenKind::RSquare, &SyncRule::NetItem { depth })?;
+
+        // TODO: test sync recovery for higher depths than zero
+        let item = match self.parse_net_item(depth + 1) {
+            Some(item) => item,
+            None => NetItem::Error,
+        };
+
+        Some(ForItem {
+            var,
+            start,
+            end,
+            item: Box::new(item),
+            span,
+        })
+    }
+
+    fn parse_cases_item(&mut self, depth: usize) -> Option<CasesItem> {
+        None
+    }
+
+    fn parse_block_item(&mut self, depth: usize) -> Option<BlockItem> {
+        None
+    }
+
+    fn parse_ent_alias(&mut self, depth: usize) -> Option<EntAlias> {
+        let left = self.expect_ent_ref(&SyncRule::NetItem { depth })?;
+
+        self.expect(TokenKind::Connect, &SyncRule::NetItem { depth })?;
 
         let span = self.peek().span.clone();
 
-        let right = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
+        let right = self.expect_ent_ref(&SyncRule::NetItem { depth })?;
 
-        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
         Some(EntAlias {
             left,
@@ -179,16 +240,16 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_rel_inst(&mut self) -> Option<RelInst> {
+    fn parse_rel_inst(&mut self, depth: usize) -> Option<RelInst> {
         let span = self.peek().span.clone();
-        let rel = self.expect_ident(&SyncRule::NetItem { depth: 0 })?;
+        let rel = self.expect_ident(&SyncRule::NetItem { depth })?;
 
-        self.expect(TokenKind::LParen, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::LParen, &SyncRule::NetItem { depth })?;
 
         let mut args = Vec::new();
 
         while self.peek().kind != TokenKind::RParen {
-            args.push(self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?);
+            args.push(self.expect_ent_ref(&SyncRule::NetItem { depth })?);
 
             if self.peek().kind == TokenKind::Comma {
                 self.next();
@@ -197,11 +258,11 @@ impl<'a> Parser<'a> {
             }
         }
 
-        self.expect(TokenKind::RParen, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::RParen, &SyncRule::NetItem { depth })?;
 
-        self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::Connect, &SyncRule::NetItem { depth })?;
 
-        let asignee = self.expect_ent_ref(&SyncRule::NetItem { depth: 0 })?;
+        let asignee = self.expect_ent_ref(&SyncRule::NetItem { depth })?;
 
         let delay = if self.peek().kind == TokenKind::At {
             self.next();
@@ -214,7 +275,7 @@ impl<'a> Parser<'a> {
             Expr::Literal(Literal::Int(1))
         };
 
-        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
         Some(RelInst {
             asignee,
@@ -225,17 +286,17 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_net_inst(&mut self) -> Option<NetInst> {
+    fn parse_net_inst(&mut self, depth: usize) -> Option<NetInst> {
         let span = self.peek().span.clone();
-        let net = self.expect_ident(&SyncRule::NetItem { depth: 0 })?;
+        let net = self.expect_ident(&SyncRule::NetItem { depth })?;
 
-        self.expect(TokenKind::LBrace, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::LBrace, &SyncRule::NetItem { depth })?;
 
         let mut connections = Vec::new();
         let mut reassigns = Vec::new();
 
         while self.peek().kind != TokenKind::RBrace {
-            self.parse_connection_or_reassign(&mut connections, &mut reassigns)?;
+            self.parse_connection_or_reassign(&mut connections, &mut reassigns, depth+1)?;
 
             if self.peek().kind == TokenKind::Comma {
                 self.next();
@@ -244,15 +305,15 @@ impl<'a> Parser<'a> {
             }
         }
 
-        self.expect(TokenKind::RBrace, &SyncRule::NetItem { depth: 0 });
+        self.expect(TokenKind::RBrace, &SyncRule::NetItem { depth });
 
-        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth: 0 })?;
+        self.expect(TokenKind::Semicolon, &SyncRule::NetItem { depth })?;
 
         Some(NetInst { net, reassigns, connections, span})
     }
 
-    fn parse_connection_or_reassign(&mut self, connections: &mut Vec<Connection>, reassigns: &mut Vec<Reassign>) -> Option<()> {
-        let name = self.expect_ident(&SyncRule::NetItem { depth: 1 })?;
+    fn parse_connection_or_reassign(&mut self, connections: &mut Vec<Connection>, reassigns: &mut Vec<Reassign>, depth: usize) -> Option<()> {
+        let name = self.expect_ident(&SyncRule::NetItem { depth })?;
 
         let span = self.peek().span.clone();
 
@@ -269,9 +330,9 @@ impl<'a> Parser<'a> {
             }
 
             _ => {
-                self.expect(TokenKind::Connect, &SyncRule::NetItem { depth: 1 })?;
+                self.expect(TokenKind::Connect, &SyncRule::NetItem { depth })?;
 
-                let ent = self.expect_ent_ref(&SyncRule::NetItem { depth: 1 })?;
+                let ent = self.expect_ent_ref(&SyncRule::NetItem { depth })?;
 
                 connections.push(Connection { port: name, ent, span })
             }

@@ -1860,7 +1860,7 @@ mod tests {
                     Expr::Ident(Ident::Symbol(1)),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Tuple(vec![
                             SimplePattern::Ident(Ident::Symbol(2)),
                             SimplePattern::Literal(Literal::Int(1)),
@@ -1874,7 +1874,7 @@ mod tests {
                         }),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -1940,7 +1940,7 @@ mod tests {
                     Expr::Ident(Ident::Symbol(1)),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Tuple(vec![
                             SimplePattern::Ident(Ident::Symbol(2)),
                             SimplePattern::Literal(Literal::Int(1)),
@@ -1954,7 +1954,7 @@ mod tests {
                         }),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -2026,7 +2026,7 @@ mod tests {
                     }),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Tuple(vec![
                             SimplePattern::Ident(Ident::Symbol(2)),
                             SimplePattern::Literal(Literal::Int(1)),
@@ -2040,7 +2040,7 @@ mod tests {
                         }),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -2066,7 +2066,7 @@ mod tests {
                     Expr::Literal(Literal::Int(2)),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Tuple(vec![
                             SimplePattern::Literal(Literal::Int(1)),
                             SimplePattern::Literal(Literal::Int(1)),
@@ -2074,7 +2074,7 @@ mod tests {
                         expr: Expr::Literal(Literal::Int(2)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default,],
                         expr: Expr::Literal(Literal::Int(6)),
                         arm_span: Span { line: 0, col: 0 },
@@ -2137,7 +2137,7 @@ mod tests {
                     }),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Tuple(vec![
                             SimplePattern::Ident(Ident::Symbol(2)),
                             SimplePattern::Literal(Literal::Int(1)),
@@ -2151,7 +2151,7 @@ mod tests {
                         }),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -2177,7 +2177,7 @@ mod tests {
                     Expr::Literal(Literal::Int(2)),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Tuple(vec![
                             SimplePattern::Ident(Ident::Symbol(2)),
                             SimplePattern::Literal(Literal::Int(1)),
@@ -2185,7 +2185,7 @@ mod tests {
                         expr: Expr::Literal(Literal::Int(2)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default,],
                         expr: Expr::Literal(Literal::Int(6)),
                         arm_span: Span { line: 0, col: 0 },
@@ -2242,7 +2242,7 @@ mod tests {
                     Expr::Ident(Ident::Symbol(1)),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![
                             SimplePattern::Tuple(vec![
                                 SimplePattern::Ident(Ident::Symbol(2)),
@@ -2262,7 +2262,7 @@ mod tests {
                         }),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -2328,7 +2328,7 @@ mod tests {
                     Expr::Ident(Ident::Symbol(1)),
                 ])),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![
                             SimplePattern::Tuple(vec![
                                 SimplePattern::Ident(Ident::Symbol(2)),
@@ -2348,7 +2348,7 @@ mod tests {
                         }),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Binary(BinaryExpr {
                             left: Box::new(Expr::Literal(Literal::Int(2))),
@@ -2389,7 +2389,7 @@ mod tests {
             Expr::Cases(CasesExpr {
                 scrutinee: Box::new(Expr::Literal(Literal::Float(3.5))),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Comparison(ComparisonPattern {
                             op: CompOp::Ge,
                             expr: Box::new(Expr::Literal(Literal::Int(3))),
@@ -2397,7 +2397,7 @@ mod tests {
                         expr: Expr::Literal(Literal::Bool(true)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Literal(Literal::Bool(false)),
                         arm_span: Span { line: 0, col: 0 },
@@ -2432,12 +2432,12 @@ mod tests {
             Expr::Cases(CasesExpr {
                 scrutinee: Box::new(Expr::Literal(Literal::Int(1))),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Literal(Literal::Int(1))],
                         expr: Expr::Literal(Literal::Bool(true)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Literal(Literal::Int(0))],
                         expr: Expr::Literal(Literal::Bool(false)),
                         arm_span: Span { line: 0, col: 0 },

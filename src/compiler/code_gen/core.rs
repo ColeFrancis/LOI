@@ -876,12 +876,12 @@ mod tests {
             body: Expr::Cases(CasesExpr {
                 scrutinee: Box::new(Expr::Ident(Ident::Symbol(4))),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Ident(Ident::Symbol(1))],
                         expr: Expr::Ident(Ident::Symbol(2)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Ident(Ident::Symbol(1)),
                         arm_span: Span { line: 0, col: 0 },

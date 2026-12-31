@@ -157,13 +157,13 @@ pub struct BlockExpr {
 #[derive(PartialEq, Debug, Clone)]
 pub struct CasesExpr {
     pub scrutinee: Box<Expr>,
-    pub arms: Vec<CasesArm>,
+    pub arms: Vec<CasesExprArm>,
     pub expr_type: Type,
     pub span: Span,
 }
 
 #[derive(PartialEq, Debug, Clone)]
-pub struct CasesArm {
+pub struct CasesExprArm {
     pub pattern: Vec<SimplePattern>,
     pub expr: Expr,
     pub arm_span: Span,
@@ -277,6 +277,9 @@ pub enum NetItem {
     Alias(EntAlias),
     RelInst(RelInst),
     NetInst(NetInst),
+    For(ForItem),
+    Cases(CasesItem),
+    Block(BlockItem),
     Error,
 }
 
@@ -326,6 +329,34 @@ pub struct NetInst {
     pub reassigns: Vec<Reassign>,
     pub connections: Vec<Connection>,
     pub span: Span,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct ForItem {
+    pub var: Ident,
+    pub start: Expr,
+    pub end: Expr,
+    pub item: Box<NetItem>,
+    pub span: Span,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct CasesItem {
+    pub scrutinee: Expr,
+    pub arms: Vec<CasesItemArm>,
+    pub span: Span,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct CasesItemArm {
+    pub pattern: Vec<SimplePattern>,
+    pub item: NetItem,
+    pub arm_span: Span,
+}
+
+#[derive(PartialEq, Debug)]
+pub struct BlockItem {
+    items: Vec<Item>,
 }
 
 #[derive(PartialEq, Debug)]

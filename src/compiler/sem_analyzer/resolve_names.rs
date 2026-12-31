@@ -354,6 +354,12 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::NetInst(net_inst))
             }
 
+            NetItem::For(for_item) => Some(NetItem::For(for_item)),
+
+            NetItem::Cases(cases_item) => Some(NetItem::Cases(cases_item)),
+
+            NetItem::Block(block_item) => Some(NetItem::Block(block_item)),
+
             NetItem::Error => None,
         }
     }
@@ -1134,7 +1140,7 @@ mod tests {
                     span: Span { line: 1, col: 4 },
                 })),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Ident(Ident::Str {
                             val: "H".to_string(),
                             span: Span { line: 1, col: 0 },
@@ -1142,7 +1148,7 @@ mod tests {
                         expr: Expr::Literal(Literal::Bool(true)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Literal(Literal::Bool(false)),
                         arm_span: Span { line: 0, col: 0 },
@@ -1165,12 +1171,12 @@ mod tests {
                 body: Expr::Cases(CasesExpr {
                     scrutinee: Box::new(Expr::Ident(Ident::Symbol(4))),
                     arms: vec![
-                        CasesArm {
+                        CasesExprArm {
                             pattern: vec![SimplePattern::Ident(Ident::Symbol(1))],
                             expr: Expr::Literal(Literal::Bool(true)),
                             arm_span: Span { line: 0, col: 0 },
                         },
-                        CasesArm {
+                        CasesExprArm {
                             pattern: vec![SimplePattern::Default],
                             expr: Expr::Literal(Literal::Bool(false)),
                             arm_span: Span { line: 0, col: 0 },

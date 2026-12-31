@@ -887,7 +887,7 @@ mod tests {
                 span: Span { line: 1, col: 0 },
             })),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Comparison(ComparisonPattern {
                         op: CompOp::Ge,
                         expr: Box::new(Expr::Literal(Literal::Float(0.5))),
@@ -898,7 +898,7 @@ mod tests {
                     }),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Default],
                     expr: Expr::Literal(Literal::Int(0)),
                     arm_span: Span { line: 0, col: 0 },
@@ -913,7 +913,7 @@ mod tests {
             Some(Expr::Cases(CasesExpr {
                 scrutinee: Box::new(Expr::Ident(Ident::Symbol(1))),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Comparison(ComparisonPattern {
                             op: CompOp::Ge,
                             expr: Box::new(Expr::Literal(Literal::Float(0.5))),
@@ -921,7 +921,7 @@ mod tests {
                         expr: Expr::Error,
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Literal(Literal::Int(0)),
                         arm_span: Span { line: 0, col: 0 },
@@ -957,7 +957,7 @@ mod tests {
                 span: Span { line: 1, col: 0 },
             })),
             arms: vec![
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Comparison(ComparisonPattern {
                         op: CompOp::Ge,
                         expr: Box::new(Expr::Literal(Literal::Float(0.5))),
@@ -968,7 +968,7 @@ mod tests {
                     }),
                     arm_span: Span { line: 0, col: 0 },
                 },
-                CasesArm {
+                CasesExprArm {
                     pattern: vec![SimplePattern::Default],
                     expr: Expr::Literal(Literal::Int(0)),
                     arm_span: Span { line: 0, col: 0 },
@@ -983,7 +983,7 @@ mod tests {
             Some(Expr::Cases(CasesExpr {
                 scrutinee: Box::new(Expr::Error),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Comparison(ComparisonPattern {
                             op: CompOp::Ge,
                             expr: Box::new(Expr::Literal(Literal::Float(0.5))),
@@ -991,7 +991,7 @@ mod tests {
                         expr: Expr::Ident(Ident::Symbol(10)),
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Literal(Literal::Int(0)),
                         arm_span: Span { line: 0, col: 0 },

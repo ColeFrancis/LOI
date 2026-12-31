@@ -83,10 +83,7 @@ impl Simulator {
         }
     }
 
-    pub fn load_inputs(
-        &mut self,
-        inputs: Vec<(String, Vec<(usize, IoVal)>)>,
-    ) -> Result<(), RuntimeError> {
+    pub fn load_inputs(&mut self, inputs: Vec<(String, Vec<(usize, IoVal)>)>) -> Result<(), RuntimeError> {
         for (ent_name, trace) in inputs {
             let (ent_id, ent_type) = self
                 .interface

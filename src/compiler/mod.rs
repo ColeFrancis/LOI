@@ -17,7 +17,7 @@
 mod lexer;
 mod parser;
 mod sem_analyzer;
-//mod synthesis;
+// mod synthesis;
 
 pub mod error_handling;
 pub mod objects;

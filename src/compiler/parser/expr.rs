@@ -454,7 +454,7 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    fn parse_cases_arm(&mut self) -> Option<CasesArm> {
+    fn parse_cases_arm(&mut self) -> Option<CasesExprArm> {
         let arm_span = self.peek().span.clone();
 
         let pattern = self.parse_pattern()?;
@@ -466,7 +466,7 @@ impl<'a> Parser<'a> {
             None => Expr::Error,
         };
 
-        Some(CasesArm {
+        Some(CasesExprArm {
             pattern,
             expr,
             arm_span,
@@ -756,7 +756,7 @@ mod tests {
         }
     }
 
-    fn build_cases_arm(arm: &CasesArm) -> String {
+    fn build_cases_arm(arm: &CasesExprArm) -> String {
         let pattern = if arm.pattern.len() == 1 {
             build_pattern(&arm.pattern[0])
         } else {
@@ -1738,12 +1738,12 @@ mod tests {
             Some(Expr::Cases(CasesExpr {
                 scrutinee: Box::new(Expr::Ident(build_ident_str("a"))),
                 arms: vec![
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Ident(build_ident_str("b"))],
                         expr: Expr::Error,
                         arm_span: Span { line: 0, col: 0 },
                     },
-                    CasesArm {
+                    CasesExprArm {
                         pattern: vec![SimplePattern::Default],
                         expr: Expr::Literal(Literal::Int(0)),
                         arm_span: Span { line: 0, col: 0 },

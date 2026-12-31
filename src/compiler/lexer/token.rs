@@ -53,9 +53,11 @@ pub enum TokenKind {
 
     Input,  // input
     Output, // output
-    Ent, // entity
+    Ent,    // entity
     Init,   // init
     Let,    // let
+    For,    // for
+    In,     // in
 
     Bool,    // Bool
     Impulse, // Impulse
@@ -139,6 +141,8 @@ impl std::fmt::Display for TokenKind {
             TokenKind::Ent => write!(f, "\"entity\""),
             TokenKind::Init => write!(f, "\"init\""),
             TokenKind::Let => write!(f, "\"let\""),
+            TokenKind::For => write!(f, "\"for\""),
+            TokenKind::In => write!(f, "\"in\""),
 
             TokenKind::Bool => write!(f, "\"Bool\""),
             TokenKind::Impulse => write!(f, "\"Impulse\""),
