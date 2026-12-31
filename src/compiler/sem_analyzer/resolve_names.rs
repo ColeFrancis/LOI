@@ -354,7 +354,6 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::NetInst(net_inst))
             }
 
-            // TODO: test
             NetItem::For(mut for_item) => {
                 self.create_scope(); // var only available inside for item
 
@@ -626,11 +625,14 @@ impl<'a> SemAnalyzer<'a> {
     }
 
     fn find_or_define_symbol(&mut self, name: &str, kind: SymbolKind, span: Span) -> SymbolId {
-        let current = self.scopes.last_mut().unwrap();
-
-        if let Some(id) = current.symbols.get(name) {
-            return *id;
+        // Search all scopes
+        for scope in self.scopes.iter().rev() {
+            if let Some(&id) = scope.symbols.get(name) {
+                return id;
+            }
         }
+
+        let current = self.scopes.last_mut().unwrap();
 
         let id = self.symbols.len();
 
@@ -1988,117 +1990,206 @@ mod tests {
     }
 
     // TODO: Finish test
-    // #[test]
-    // fn bad_net_4() {
-    //     // net A {
-    //     //     input a: Int;
-    //     //     output b: Int[0:1];
+    #[test]
+    fn bad_net_4() {
+        // net A {
+        //     input a: Int[0:1];
+        //     output b: Int[0:1];
 
-    //     //     for i in [0:1]
-    //     //         Rel1(a) := b[0];
-    //     //         Rel2(a) := b[1]; // for item only captures Rel1 (no block item)
-    //     // }
-    //     let mut diagnostics = Diagnostics::new();
-    //     let mut sem_analyzer = SemAnalyzer {
-    //         ast: Program { seed: None, items: Vec::new() },
-    //         symbols: vec![
-    //             Symbol {
-    //                 name: "A".to_string(),
-    //                 kind: SymbolKind::Ent(CompType::Prim(Type::Unknown)),
-    //                 span: Span { line: 0, col: 0 },
-    //             },
-    //         ],
-    //         scopes: vec![Scope {
-    //             symbols: HashMap::from([("B".to_string(), 0)]),
-    //         }],
+        //     for i in [0:1]
+        //         Rel1(a[i]) := b[0];
+        //         Rel2(a[i]) := b[1]; // for item only captures Rel1 (no block item)
+        // }
+        let mut diagnostics = Diagnostics::new();
+        let mut sem_analyzer = SemAnalyzer {
+            ast: Program { seed: None, items: Vec::new() },
+            symbols: vec![
+                Symbol {
+                    name: "Rel1".to_string(),
+                    kind: SymbolKind::Rel_t {
+                        input_types: vec![Type::Int],
+                        return_type: Type::Int,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+                Symbol {
+                    name: "Rel2".to_string(),
+                    kind: SymbolKind::Rel_t {
+                        input_types: vec![Type::Int],
+                        return_type: Type::Int,
+                    },
+                    span: Span { line: 0, col: 0 },
+                },
+            ],
+            scopes: vec![Scope {
+                symbols: HashMap::from([
+                    ("Rel1".to_string(), 0),
+                    ("Rel2".to_string(), 1),
+                ]),
+            }],
 
-    //         diagnostics: &mut diagnostics,
-    //     };
+            diagnostics: &mut diagnostics,
+        };
 
-    //     let result = sem_analyzer.resolve_net(Net {
-    //         name: Ident::Str {
-    //             val: "A".to_string(),
-    //             span: Span { line: 0, col: 0 },
-    //         },
-    //         items: vec![
-    //             NetItem::Input(InputEnt {
-    //                 param: EntParam {
-    //                     name: Ident::Str {
-    //                         val: "a".to_string(),
-    //                         span: Span { line: 0, col: 0 },
-    //                     },
-    //                     param_type: CompType::Prim(Type::Bool),
-    //                 },
-    //                 span: Span { line: 0, col: 0 },
-    //             }),
-    //             NetItem::Output(OutputEnt {
-    //                 param: EntParam {
-    //                     name: Ident::Str {
-    //                         val: "b".to_string(),
-    //                         span: Span { line: 0, col: 0 },
-    //                     },
-    //                     param_type: CompType::Prim(Type::Bool),
-    //                 },
-    //             }),
-    //             NetItem::NetInst(NetInst {
-    //                 net: Ident::Str {
-    //                     val: "B".to_string(),
-    //                     span: Span { line: 0, col: 0 },
-    //                 },
-    //                 reassigns: vec![],
-    //                 connections: vec![
-    //                     Connection {
-    //                         port: Ident::Str {
-    //                             val: "A".to_string(),
-    //                             span: Span { line: 0, col: 0 },
-    //                         },
-    //                         ent: EntRef::Whole(Ident::Str {
-    //                             val: "a".to_string(),
-    //                             span: Span { line: 0, col: 0 },
-    //                         }),
-    //                         span: Span { line: 0, col: 0 },
-    //                     },
-    //                     Connection {
-    //                         port: Ident::Str {
-    //                             val: "A".to_string(),
-    //                             span: Span { line: 0, col: 0 },
-    //                         },
-    //                         ent: EntRef::Whole(Ident::Str {
-    //                             val: "b".to_string(),
-    //                             span: Span { line: 0, col: 0 },
-    //                         }),
-    //                         span: Span { line: 0, col: 0 },
-    //                     },
-    //                 ],
-    //                 span: Span{line: 0, col: 0},
-    //             }),
-    //         ],
-    //     });
+        let result = sem_analyzer.resolve_net(Net {
+            name: Ident::Str {
+                val: "A".to_string(),
+                span: Span { line: 0, col: 0 },
+            },
+            items: vec![
+                NetItem::Input(InputEnt {
+                    param: EntParam {
+                        name: Ident::Str {
+                            val: "a".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Int)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                        }),
+                    },
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::Output(OutputEnt {
+                    param: EntParam {
+                        name: Ident::Str {
+                            val: "b".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        param_type: CompType::Array(ArrayType {
+                            element_type: Box::new(CompType::Prim(Type::Int)),
+                            start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                            end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                        }),
+                    },
+                }),
+                NetItem::For(ForItem {
+                    var: Ident::Str {
+                        val: "i".to_string(),
+                        span: Span { line: 0, col: 0 },
+                    },
+                    start: Expr::Literal(Literal::Int(0)),
+                    end: Expr::Literal(Literal::Int(1)),
+                    item: Box::new(NetItem::RelInst(RelInst {
+                        asignee: EntRef::Element(EntArrayElement {
+                            name: Box::new(EntRef::Whole(Ident::Str {
+                                val: "b".to_string(),
+                                span: Span { line: 0, col: 0 },
+                            })),
+                            element: Expr::Literal(Literal::Int(0)),
+                        }),
+                        rel: Ident::Str {
+                            val: "Rel1".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },
+                        args: vec![EntRef::Element(EntArrayElement {
+                            name: Box::new(EntRef::Whole(Ident::Str {
+                                val: "a".to_string(),
+                                span: Span { line: 0, col: 0 },
+                            })),
+                            element: Expr::Ident(Ident::Str {
+                                val: "i".to_string(),
+                                span: Span { line: 0, col: 0 },
+                            }),
+                        })],
+                        delay: Expr::Literal(Literal::Int(1)),
+                        span: Span { line: 0, col: 0 },
+                    })),
+                    span: Span { line: 0, col: 0 },
+                }),
+                NetItem::RelInst(RelInst {
+                    asignee: EntRef::Element(EntArrayElement {
+                        name: Box::new(EntRef::Whole(Ident::Str {
+                            val: "b".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },)),
+                        element: Expr::Literal(Literal::Int(1)),
+                    }),
+                    rel: Ident::Str {
+                        val: "Rel2".to_string(),
+                        span: Span { line: 0, col: 0 },
+                    },
+                    args: vec![EntRef::Element(EntArrayElement {
+                        name: Box::new(EntRef::Whole(Ident::Str {
+                            val: "a".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },)),
+                        element: Expr::Ident(Ident::Str {
+                            val: "i".to_string(),
+                            span: Span { line: 0, col: 0 },
+                        },),
+                    })],
+                    delay: Expr::Literal(Literal::Int(1)),
+                    span: Span { line: 0, col: 0 },
+                }),
+            ],
+        });
 
-    //     assert_eq!(
-    //         result,
-    //         Some(Net {
-    //             name: Ident::Symbol(2),
-    //             items: vec![
-    //                 NetItem::Input(InputEnt {
-    //                     param: EntParam {
-    //                         name: Ident::Symbol(3),
-    //                         param_type: CompType::Prim(Type::Bool),
-    //                     },
-    //                     span: Span { line: 0, col: 0 },
-    //                 }),
-    //                 NetItem::Output(OutputEnt {
-    //                     param: EntParam {
-    //                         name: Ident::Symbol(4),
-    //                         param_type: CompType::Prim(Type::Bool),
-    //                     },
-    //                 }),
-    //             ],
-    //         })
-    //     );
+        assert_eq!(
+            result,
+            Some(Net {
+                name: Ident::Symbol(2),
+                items: vec![
+                    NetItem::Input(InputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(3),
+                            param_type: CompType::Array(ArrayType {
+                                element_type: Box::new(CompType::Prim(Type::Int)),
+                                start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                                end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                            }),
+                        },
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::Output(OutputEnt {
+                        param: EntParam {
+                            name: Ident::Symbol(4),
+                            param_type: CompType::Array(ArrayType {
+                                element_type: Box::new(CompType::Prim(Type::Int)),
+                                start: Some(Box::new(Expr::Literal(Literal::Int(0)))),
+                                end: Some(Box::new(Expr::Literal(Literal::Int(1)))),
+                            }),
+                        },
+                    }),
+                    NetItem::For(ForItem {
+                        var: Ident::Symbol(5),
+                        start: Expr::Literal(Literal::Int(0)),
+                        end: Expr::Literal(Literal::Int(1)),
+                        item: Box::new(NetItem::RelInst(RelInst {
+                            asignee: EntRef::Element(EntArrayElement {
+                                name: Box::new(EntRef::Whole(Ident::Symbol(4))),
+                                element: Expr::Literal(Literal::Int(0))
+                            }),
+                            rel: Ident::Symbol(0),
+                            args: vec![EntRef::Element(EntArrayElement {
+                                name: Box::new(EntRef::Whole(Ident::Symbol(3))),
+                                element: Expr::Ident(Ident::Symbol(5)),
+                            })],
+                            delay: Expr::Literal(Literal::Int(1)),
+                            span: Span { line: 0, col: 0 },
+                        })),
+                        span: Span { line: 0, col: 0 },
+                    }),
+                    NetItem::RelInst(RelInst {
+                        asignee: EntRef::Element(EntArrayElement {
+                            name: Box::new(EntRef::Whole(Ident::Symbol(4))),
+                            element: Expr::Literal(Literal::Int(1))
+                        }),
+                        rel: Ident::Symbol(1),
+                        args: vec![EntRef::Element(EntArrayElement {
+                            name: Box::new(EntRef::Whole(Ident::Symbol(3))),
+                            element: Expr::Error,
+                        })],
+                        delay: Expr::Literal(Literal::Int(1)),
+                        span: Span { line: 0, col: 0 },
+                    }),
+                ],
+            })
+        );
 
-    //     assert_eq!(diagnostics.num_errors(), 1);
-    // }
+        assert_eq!(diagnostics.num_errors(), 1);
+    }
 
     #[test]
     fn ent_ref() {
