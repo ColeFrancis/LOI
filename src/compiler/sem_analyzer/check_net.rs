@@ -404,11 +404,61 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::NetInst(net_inst))
             }
 
-            NetItem::For(for_item) => Some(NetItem::For(for_item)),
+            NetItem::For(mut for_item) => {
+                // Index type already set to int
 
-            NetItem::Cases(cases_item) => Some(NetItem::Cases(cases_item)),
+                for_item.start = self.add_types_expr(for_item.start)?;
+                for_item.end = self.add_types_expr(for_item.end)?;
 
-            NetItem::Block(block_item) => Some(NetItem::Block(block_item)),
+                let start_type = self.get_expr_type(&for_item.start);
+                let end_type = self.get_expr_type(&for_item.end);
+
+                self.verify_return_type(&Type::Int, &start_type, &for_item.span)?;
+                self.verify_return_type(&Type::Int, &end_type, &for_item.span)?;
+
+                for_item.item = Box::new(self.check_net_item(*for_item.item).unwrap_or(NetItem::Error));
+
+                Some(NetItem::For(for_item))
+            }
+
+            NetItem::Cases(mut cases_item) => {
+                let mut has_errors = false;
+
+                cases_item.scrutinee = self.add_types_expr(cases_item.scrutinee)?;
+
+                for arm in &mut cases_item.arms {
+                    if self
+                        .verify_pattern_expr_match(
+                            &cases_item.scrutinee,
+                            &arm.pattern,
+                            &cases_item.span,
+                            &arm.arm_span,
+                        )
+                        .is_none()
+                    {
+                        has_errors = true;
+                    }
+
+                    let owned_item = std::mem::replace(&mut arm.item, NetItem::Error);
+                    arm.item = self.check_net_item(owned_item)?;
+                }
+
+                if has_errors {
+                    None
+                } else {
+                    Some(NetItem::Cases(cases_item))
+                }
+            }
+
+            NetItem::Block(mut block_item) => {
+
+                for item in &mut block_item.items {
+                    let owned_item = std::mem::replace(item, NetItem::Error);
+
+                    *item = self.check_net_item(owned_item).unwrap_or(NetItem::Error);
+                }
+                Some(NetItem::Block(block_item))
+            }
 
             NetItem::Error => Some(NetItem::Error),
         }

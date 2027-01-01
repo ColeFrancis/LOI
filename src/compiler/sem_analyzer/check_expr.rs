@@ -120,6 +120,8 @@ impl<'a> SemAnalyzer<'a> {
                 let mut has_errors = false;
                 let mut expr_type = None;
 
+                cases_expr.scrutinee = Box::new(self.add_types_expr(*cases_expr.scrutinee)?);
+
                 for arm in &mut cases_expr.arms {
                     if self
                         .verify_pattern_expr_match(
@@ -545,7 +547,7 @@ impl<'a> SemAnalyzer<'a> {
         }
     }
 
-    fn verify_pattern_expr_match(
+    pub(super) fn verify_pattern_expr_match(
         &mut self,
         scrutinee: &Expr,
         pattern: &[SimplePattern],

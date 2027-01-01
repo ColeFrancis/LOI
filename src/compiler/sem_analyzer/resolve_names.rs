@@ -359,7 +359,7 @@ impl<'a> SemAnalyzer<'a> {
 
                 let (var_name, var_span) = self.extract_ident_str(for_item.var)?; // Should not return None
 
-                let id = self.define_symbol(var_name, SymbolKind::Variable(Type::Int), var_span)?;
+                let id = self.define_symbol(var_name, SymbolKind::Variable(Type::Int), var_span)?; // Index always type int
 
                 for_item.var = Ident::Symbol(id);
 
