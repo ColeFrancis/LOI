@@ -1143,6 +1143,4 @@ mod tests {
         assert_eq!(result_8, Ok((12.0_f64).to_bits() as u64));
         assert_eq!(result_9, Ok((33.75_f64).to_bits() as u64));
     }
-
-    // TODO: test runtime errors
 }

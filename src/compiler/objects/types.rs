@@ -104,7 +104,6 @@ impl std::fmt::Display for CompType {
 
 impl std::fmt::Display for ArrayType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // TODO: implement display write!(f, "{}[{}:{}]", self.element_type, self.start, self.end)
         write!(f, "Array of Type {}", self.element_type)
     }
 }

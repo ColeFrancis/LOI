@@ -404,6 +404,7 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::NetInst(net_inst))
             }
 
+            // TODO: test?
             NetItem::For(mut for_item) => {
                 // Index type already set to int
 
@@ -421,6 +422,7 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::For(for_item))
             }
 
+            // TODO: test?
             NetItem::Cases(mut cases_item) => {
                 let mut has_errors = false;
 
@@ -450,6 +452,7 @@ impl<'a> SemAnalyzer<'a> {
                 }
             }
 
+            // TODO: test?
             NetItem::Block(mut block_item) => {
 
                 for item in &mut block_item.items {
