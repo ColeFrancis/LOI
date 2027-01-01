@@ -373,7 +373,6 @@ impl<'a> SemAnalyzer<'a> {
                 Some(NetItem::For(for_item))
             }
 
-            // TODO: test
             NetItem::Cases(mut cases_item) => {
                 cases_item.scrutinee = self.resolve_expr(cases_item.scrutinee).unwrap_or(Expr::Error);
 
@@ -1632,6 +1631,11 @@ mod tests {
         //     for i in [0:1] {
         //         Rel1(a[i]) := b[0];
         //         Rel2(a[i]) := b[1]; 
+
+        //         cases i {
+        //             0 : b := c,
+        //             _ : a := c,
+        //         }
         //     }
         // }
         let mut diagnostics = Diagnostics::new();
@@ -1757,6 +1761,45 @@ mod tests {
                                 delay: Expr::Literal(Literal::Int(1)),
                                 span: Span { line: 0, col: 0 },
                             }),
+                            NetItem::Cases(CasesItem {
+                                scrutinee: Expr::Ident(Ident::Str {
+                                    val: "i".to_string(),
+                                    span: Span { line: 0, col: 0 },
+                                },),
+                                arms: vec![
+                                    CasesItemArm {
+                                        pattern: vec![SimplePattern::Literal(Literal::Int(0))],
+                                        item: NetItem::Alias(EntAlias {
+                                            left: EntRef::Whole(Ident::Str {
+                                                val: "b".to_string(),
+                                                span: Span { line: 0, col: 0 },
+                                            }),
+                                            right: EntRef::Whole(Ident::Str {
+                                                val: "c".to_string(),
+                                                span: Span { line: 0, col: 0 },
+                                            }),
+                                            span: Span { line: 0, col: 0 },
+                                        }),
+                                        arm_span: Span { line: 0, col: 0 },
+                                    },
+                                    CasesItemArm {
+                                        pattern: vec![SimplePattern::Default],
+                                        item: NetItem::Alias(EntAlias {
+                                            left: EntRef::Whole(Ident::Str {
+                                                val: "a".to_string(),
+                                                span: Span { line: 0, col: 0 },
+                                            }),
+                                            right: EntRef::Whole(Ident::Str {
+                                                val: "c".to_string(),
+                                                span: Span { line: 0, col: 0 },
+                                            }),
+                                            span: Span { line: 0, col: 0 },
+                                        }),
+                                        arm_span: Span { line: 0, col: 0 },
+                                    },
+                                ],
+                                span: Span { line: 0, col: 0 },
+                            }),
                         ],
                     })),
                     span: Span { line: 0, col: 0 },
@@ -1820,6 +1863,30 @@ mod tests {
                                         element: Expr::Ident(Ident::Symbol(5)),
                                     })],
                                     delay: Expr::Literal(Literal::Int(1)),
+                                    span: Span { line: 0, col: 0 },
+                                }),
+                                NetItem::Cases(CasesItem {
+                                    scrutinee: Expr::Ident(Ident::Symbol(5)),
+                                    arms: vec![
+                                        CasesItemArm {
+                                            pattern: vec![SimplePattern::Literal(Literal::Int(0))],
+                                            item: NetItem::Alias(EntAlias {
+                                                left: EntRef::Whole(Ident::Symbol(4)),
+                                                right: EntRef::Whole(Ident::Symbol(6)),
+                                                span: Span { line: 0, col: 0 },
+                                            }),
+                                            arm_span: Span { line: 0, col: 0 },
+                                        },
+                                        CasesItemArm {
+                                            pattern: vec![SimplePattern::Default],
+                                            item: NetItem::Alias(EntAlias {
+                                                left: EntRef::Whole(Ident::Symbol(3)),
+                                                right: EntRef::Whole(Ident::Symbol(7)),
+                                                span: Span { line: 0, col: 0 },
+                                            }),
+                                            arm_span: Span { line: 0, col: 0 },
+                                        },
+                                    ],
                                     span: Span { line: 0, col: 0 },
                                 }),
                             ],
